@@ -54,6 +54,7 @@ const I18N = {
     btnRegister: "Register New Asset",
     btnNewShort: "New Asset",
     grpWorkspace: "WORKSPACE",
+    grpDivisions: "TRADING DIVISIONS",
     grpActions: "QUICK ACTIONS",
     navOverview: "Executive Overview",
     navRegistry: "Asset Registry",
@@ -101,6 +102,7 @@ const I18N = {
     btnRegister: "নতুন সম্পদ যোগ",
     btnNewShort: "নতুন সম্পদ",
     grpWorkspace: "ওয়ার্কস্পেস",
+    grpDivisions: "ট্রেডিং ডিভিশন",
     grpActions: "দ্রুত অ্যাকশন",
     navOverview: "প্রধান ড্যাশবোর্ড",
     navRegistry: "সম্পদ তালিকা",
@@ -968,6 +970,17 @@ document.getElementById("openSidebarBtn").addEventListener("click", openDrawer);
 document.getElementById("closeSidebarBtn").addEventListener("click", closeDrawer);
 document.getElementById("sidebarBackdrop").addEventListener("click", closeDrawer);
 document.getElementById("btnSignOut").addEventListener("click", () => signOut(auth));
+
+document.querySelectorAll("[data-coming-soon]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const name = btn.dataset.comingSoon;
+    document.getElementById("comingSoonDivision").textContent = name;
+    document.getElementById("comingSoonTitle").textContent = name;
+    document.getElementById("comingSoonModal").hidden = false;
+    closeDrawer();
+    toast(name + " — COMING SOON");
+  });
+});
 
 function toggleLang() {
   currentLang = currentLang === "en" ? "bn" : "en";

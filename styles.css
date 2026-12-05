@@ -595,6 +595,37 @@ tr:hover td { background: var(--sky-50); }
 .btn-left-danger { color: #b91c1c; }
 .btn-left-danger:hover { background: #fee2e2; color: #991b1b; }
 
+a.btn-left { text-decoration: none; }
+.btn-left-gold {
+  background: linear-gradient(135deg, #fefce8, #fef3c7);
+  color: #92400e;
+  border-color: rgba(217, 119, 6, 0.28);
+}
+.btn-left-gold:hover {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  color: #78350f;
+}
+
+.coming-soon-card { max-width: 420px; text-align: center; }
+.coming-soon-body { padding: 10px 4px 6px; }
+.coming-soon-badge {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--sky-100);
+  color: var(--sky-700);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.coming-soon-heading {
+  margin: 12px 0 8px;
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: var(--sky-700);
+}
+
 .user-badge-box {
   display: flex;
   align-items: center;
