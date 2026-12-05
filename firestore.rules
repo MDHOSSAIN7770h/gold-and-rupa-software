@@ -82,8 +82,11 @@ rules_version = '2';
 //   - reportType: string (required, enum: ['investment', 'pnl', 'payment', 'distribution'])
 //   - investorName: string (required, 1..120 chars)
 //   - amount: number (required, -1000000000..1000000000)
+//   - amountBdt: number (optional, 0..100000000000)
+//   - amountUsd: number (optional, 0..1000000000)
 //   - date: timestamp | string (required, 1..40 chars if string)
 //   - status: string (required, 1..40 chars)
+//   - email: string (optional, empty string or valid email format, <= 254 chars)
 //   - month: string (optional, <= 30 chars)
 //   - sector: string (optional, <= 120 chars)
 //   - paymentMethod: string (optional, <= 60 chars)
@@ -268,9 +271,10 @@ service cloud.firestore {
     }
 
     function isValidReportEntry(data) {
-      return data.keys().size() <= 25 &&
+      return data.keys().size() <= 28 &&
              data.keys().hasOnly([
-               'id', 'mobileNo', 'reportType', 'investorName', 'amount', 'date', 'status',
+               'id', 'mobileNo', 'reportType', 'investorName', 'amount',
+               'amountBdt', 'amountUsd', 'date', 'status', 'email',
                'month', 'sector', 'paymentMethod', 'reference', 'notes',
                'revenue', 'expense', 'sharePercent',
                'createdAt', 'updatedAt',
@@ -284,8 +288,11 @@ service cloud.firestore {
              data.amount is number &&
              data.amount >= -1000000000 &&
              data.amount <= 1000000000 &&
+             (!('amountBdt' in data) || (data.amountBdt is number && data.amountBdt >= 0 && data.amountBdt <= 100000000000)) &&
+             (!('amountUsd' in data) || (data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 1000000000)) &&
              (data.date is timestamp || isValidBoundedString(data.date, 1, 40)) &&
              isValidBoundedString(data.status, 1, 40) &&
+             (!('email' in data) || data.email == '' || isValidEmail(data.email)) &&
              isOptionalBoundedString(data, 'month', 30) &&
              isOptionalBoundedString(data, 'sector', 120) &&
              isOptionalBoundedString(data, 'paymentMethod', 60) &&

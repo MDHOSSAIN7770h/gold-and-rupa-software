@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#7dd3fc" />
   <title>GOLD AND RUPA TRADING — Cloud Asset Management</title>
-  <link rel="stylesheet" href="styles.css?v=3.6" />
+  <link rel="stylesheet" href="styles.css?v=3.7" />
 </head>
 <body>
   <!-- AUTHENTICATION GATE (AUTHORIZED USERS ONLY) -->
@@ -124,7 +124,7 @@
           <span class="btn-icon">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
           </span>
-          <span class="btn-label" data-i18n="btnRegister">Register New Asset</span>
+          <span class="btn-label" data-i18n="btnRegister">New Asset</span>
           <span class="btn-kbd">+</span>
         </button>
       </div>
@@ -151,6 +151,16 @@
           </span>
           <span class="btn-label" data-i18n="navRegistry">Asset Registry</span>
           <span id="navCountAssets" class="btn-badge">0</span>
+        </button>
+
+        <button id="btnNavInvestorEntry" class="btn-left nav-btn" data-view="investor-entry" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="8.5" cy="7" r="4" /><line x1="20" y1="8" x2="20" y2="14" /><line x1="23" y1="11" x2="17" y2="11" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="navInvestorEntry">Investor Entry</span>
         </button>
 
         <button class="btn-left nav-btn" data-view="valuation" type="button">
@@ -293,10 +303,6 @@
             </svg>
             <input id="globalSearch" type="search" placeholder="Search tag, name, custodian..." aria-label="Search assets" />
           </div>
-          <button id="btnQuickAddTop" class="btn-pill btn-pill-sky" type="button">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
-            <span data-i18n="btnNewShort">New Asset</span>
-          </button>
         </div>
       </header>
 
@@ -725,6 +731,72 @@
           <div id="reportTableWrap"></div>
         </article>
       </section>
+
+      <!-- VIEW 8: INVESTOR ENTRY FORM -->
+      <section id="view-investor-entry" class="view-section" aria-label="Investor Entry Form">
+        <article class="surface-card" style="margin-bottom:18px;">
+          <div class="card-header">
+            <div>
+              <div class="hero-badge" style="margin-bottom:8px;">PRIMARY KEY: MOBILE NO</div>
+              <h3 style="margin:0;">Investor Entry Form</h3>
+              <p class="card-subtitle">Register investor capital in BDT &amp; USD with instant cloud sync, download &amp; print.</p>
+            </div>
+          </div>
+
+          <form id="investorEntryForm">
+            <div class="form-grid">
+              <div class="field">
+                <label for="invName">Investor Name *</label>
+                <input id="invName" type="text" required placeholder="e.g. Rupa Rahman" />
+              </div>
+              <div class="field">
+                <label for="invSector">Investment Sector *</label>
+                <select id="invSector" required>
+                  <option value="Gold Trading">Gold Trading</option>
+                  <option value="Rupa Trading">Rupa Trading</option>
+                  <option value="Oil Trading">Oil Trading</option>
+                  <option value="Software Development and Selling">Software Development and Selling</option>
+                  <option value="Online Business & Commodity Trading">Online Business &amp; Commodity Trading</option>
+                  <option value="Academic Courses Development and Selling">Academic Courses Development and Selling</option>
+                  <option value="Land Selling and Flat Share Selling">Land Selling and Flat Share Selling</option>
+                  <option value="Agri">Agri</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="invAmountBdt">Invested Amount BDT (&#2547;) *</label>
+                <input id="invAmountBdt" type="number" min="0" step="0.01" required placeholder="e.g. 500000" />
+              </div>
+              <div class="field">
+                <label for="invAmountUsd">Invested Amount USD ($) *</label>
+                <input id="invAmountUsd" type="number" min="0" step="0.01" required placeholder="e.g. 4200" />
+              </div>
+              <div class="field">
+                <label for="invMobileNo">Mobile No (Primary Key) *</label>
+                <input id="invMobileNo" type="tel" required minlength="6" maxlength="24" placeholder="e.g. 01711000001" />
+              </div>
+              <div class="field">
+                <label for="invEmail">Email Address *</label>
+                <input id="invEmail" type="email" required placeholder="investor@example.com" />
+              </div>
+            </div>
+            <div class="action-row" style="margin-top:18px;">
+              <button id="btnInvestorSubmit" class="btn-pill btn-pill-primary" type="submit">Submit Investor Entry</button>
+              <button id="btnInvestorDownload" class="btn-pill btn-pill-outline" type="button">Download CSV</button>
+              <button id="btnInvestorPrint" class="btn-pill btn-pill-outline" type="button">Print</button>
+            </div>
+          </form>
+        </article>
+
+        <article class="surface-card">
+          <div class="card-header">
+            <div>
+              <h4>Registered Investor Entries (Cloud Synced)</h4>
+              <p class="card-subtitle">Linked automatically to Investment Report via Mobile No (Primary Key)</p>
+            </div>
+          </div>
+          <div id="investorTableWrap"></div>
+        </article>
+      </section>
     </main>
   </div>
 
@@ -948,6 +1020,6 @@
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=3.6"></script>
+  <script type="module" src="app.js?v=3.7"></script>
 </body>
 </html>

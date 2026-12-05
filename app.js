@@ -51,7 +51,7 @@ const I18N = {
     bootstrapHint: "Primary Admin one-time setup for mrahaman27@gmail.com. Enter your name and choose a password (min 6 characters).",
     brandEyebrow: "TRADING ENTERPRISE",
     brandSub: "Cloud Asset Suite",
-    btnRegister: "Register New Asset",
+    btnRegister: "New Asset",
     btnNewShort: "New Asset",
     grpWorkspace: "WORKSPACE",
     grpDivisions: "TRADING DIVISIONS",
@@ -62,6 +62,7 @@ const I18N = {
     navValuation: "Valuation & Analytics",
     navAdmin: "Admin Panel",
     navReports: "REPORTS",
+    navInvestorEntry: "Investor Entry",
     navLocalBusiness: "LOCAL BUSINESS",
     actTicket: "Log Service Ticket",
     actCsv: "Export CSV Report",
@@ -101,7 +102,7 @@ const I18N = {
     bootstrapHint: "প্রথমবার mrahaman27@gmail.com অ্যাকাউন্টের জন্য অ্যাডমিন পাসওয়ার্ড সেট করুন (কমপক্ষে ৬ অক্ষর)।",
     brandEyebrow: "ট্রেডিং এন্টারপ্রাইজ",
     brandSub: "ক্লাউড সম্পদ সফটওয়্যার",
-    btnRegister: "নতুন সম্পদ যোগ",
+    btnRegister: "নতুন সম্পদ",
     btnNewShort: "নতুন সম্পদ",
     grpWorkspace: "ওয়ার্কস্পেস",
     grpDivisions: "ট্রেডিং ডিভিশন",
@@ -112,6 +113,7 @@ const I18N = {
     navValuation: "মূল্যায়ন ও অবচয়",
     navAdmin: "অ্যাডমিন প্যানেল",
     navReports: "রিপোর্টস",
+    navInvestorEntry: "ইনভেস্টর এন্ট্রি",
     navLocalBusiness: "লোকাল বিজনেস",
     actTicket: "সার্ভিস টিকেট খুলুন",
     actCsv: "CSV রিপোর্ট ডাউনলোড",
@@ -231,7 +233,8 @@ function applyLanguage() {
     valuation: dict.navValuation,
     admin: dict.navAdmin,
     "local-business": dict.navLocalBusiness,
-    reports: dict.navReports
+    reports: dict.navReports,
+    "investor-entry": dict.navInvestorEntry
   };
   document.getElementById("pageHeading").textContent = viewTitles[currentView] || dict.navOverview;
 }
@@ -314,6 +317,7 @@ function startCloudSync(user, profile) {
   unsubscribers.push(onSnapshot(reportsRef, snap => {
     state.reportEntries = snap.docs.map(d => d.data()).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
     renderReports();
+    renderInvestorEntries();
   }, () => {}));
 
   if (profile.role === "admin") {
@@ -509,6 +513,7 @@ function renderAll() {
   renderMaintenance();
   renderValuation();
   renderReports();
+  renderInvestorEntries();
   if (currentProfile?.role === "admin") renderAdminPanel();
 }
 
@@ -977,7 +982,7 @@ document.querySelectorAll(".seg-btn[data-range]").forEach(b => b.addEventListene
 }));
 
 document.getElementById("btnAddAsset").addEventListener("click", openAddAsset);
-document.getElementById("btnQuickAddTop").addEventListener("click", openAddAsset);
+document.getElementById("btnQuickAddTop")?.addEventListener("click", openAddAsset);
 document.getElementById("btnLogMaintLeft")?.addEventListener("click", openMaintModal);
 document.getElementById("btnAddMaint").addEventListener("click", openMaintModal);
 document.getElementById("btnBackupJson")?.addEventListener("click", () => document.getElementById("backupModal").hidden = false);
@@ -1402,6 +1407,109 @@ document.getElementById("btnExportReportCsv").addEventListener("click", () => {
   Object.assign(document.createElement("a"), { href: url, download: `gold-and-rupa-${currentReportType}-report.csv` }).click();
   URL.revokeObjectURL(url);
   toast("Report CSV downloaded");
+});
+
+// INVESTOR ENTRY FORM MODULE
+function fmtBdt(n) {
+  return "৳" + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function renderInvestorEntries() {
+  const wrap = document.getElementById("investorTableWrap");
+  if (!wrap) return;
+  const rows = state.reportEntries.filter(r => r.reportType === "investment");
+  if (!rows.length) {
+    wrap.innerHTML = `<p style="text-align:center;padding:20px;color:#64748b;">No investor entries recorded yet. Submit the form above to add one.</p>`;
+    return;
+  }
+  wrap.innerHTML = `<div class="table-scroll"><table>
+    <thead><tr><th>Mobile No (PK)</th><th>Name</th><th>Investment Sector</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Email</th><th>Date</th><th>Actions</th></tr></thead>
+    <tbody>${rows.map(r => `<tr>
+      <td><strong>${esc(r.mobileNo)}</strong></td>
+      <td>${esc(r.investorName)}</td>
+      <td>${esc(r.sector || "—")}</td>
+      <td><strong>${fmtBdt(r.amountBdt || 0)}</strong></td>
+      <td><strong style="color:#0284c7;">${fmtMoney(r.amountUsd ?? r.amount ?? 0)}</strong></td>
+      <td>${esc(r.email || "—")}</td>
+      <td>${esc(r.date || "")}</td>
+      <td><div class="action-row">
+        <button class="mini-btn" onclick="printInvestorRow('${esc(r.id)}')">Print</button>
+        <button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button>
+      </div></td>
+    </tr>`).join("")}</tbody></table></div>`;
+}
+
+window.printInvestorRow = id => {
+  const r = state.reportEntries.find(x => x.id === id);
+  if (!r) return;
+  document.getElementById("detailModalBody").innerHTML = `
+    <div style="border:1px solid #bae6fd;border-radius:14px;padding:18px;background:#fff;">
+      <span class="pill-tag">GOLD AND RUPA TRADING &bull; INVESTOR RECEIPT</span>
+      <h3 style="margin:10px 0 6px;">${esc(r.investorName)}</h3>
+      <p style="margin:0;color:#334155;line-height:1.7;">
+        <strong>Mobile No (Primary Key):</strong> ${esc(r.mobileNo)}<br/>
+        <strong>Email:</strong> ${esc(r.email || "—")}<br/>
+        <strong>Investment Sector:</strong> ${esc(r.sector || "—")}<br/>
+        <strong>Invested Amount (BDT):</strong> ${fmtBdt(r.amountBdt || 0)}<br/>
+        <strong>Invested Amount (USD):</strong> ${fmtMoney(r.amountUsd ?? r.amount ?? 0)}<br/>
+        <strong>Date:</strong> ${esc(r.date || "")} &bull; <strong>Status:</strong> ${esc(r.status)}
+      </p>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-pill btn-pill-primary" onclick="window.print()">Print Receipt</button>
+    </div>
+  `;
+  document.getElementById("detailModal").hidden = false;
+};
+
+document.getElementById("investorEntryForm")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  const docId = "inv_" + Date.now();
+  const amountBdt = Number(document.getElementById("invAmountBdt").value || 0);
+  const amountUsd = Number(document.getElementById("invAmountUsd").value || 0);
+  const payload = {
+    id: docId,
+    mobileNo: document.getElementById("invMobileNo").value.trim().slice(0, 24),
+    reportType: "investment",
+    investorName: document.getElementById("invName").value.trim().slice(0, 120),
+    sector: document.getElementById("invSector").value,
+    amount: amountUsd,
+    amountBdt,
+    amountUsd,
+    email: document.getElementById("invEmail").value.trim().toLowerCase(),
+    date: new Date().toISOString().slice(0, 10),
+    status: "Active",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    createdByUid: currentAuthUser.uid,
+    createdByName: currentProfile.displayName,
+    updatedByUid: currentAuthUser.uid,
+    updatedByName: currentProfile.displayName
+  };
+  try {
+    await setDoc(doc(db, "reportEntries", docId), payload);
+    await logActivity("INVESTOR_ADD", "reportEntries", docId, `Investor ${payload.investorName} (${payload.mobileNo}) — ${payload.sector}: BDT ${amountBdt} / USD ${amountUsd}`);
+    document.getElementById("investorEntryForm").reset();
+    toast("Investor entry saved to cloud");
+  } catch (err) {
+    toast("Save error: " + err.message);
+  }
+});
+
+document.getElementById("btnInvestorDownload")?.addEventListener("click", () => {
+  const rowsData = state.reportEntries.filter(r => r.reportType === "investment");
+  const rows = [["Mobile No (PK)", "Investor Name", "Investment Sector", "Amount BDT", "Amount USD", "Email", "Date", "Status"]];
+  rowsData.forEach(r => rows.push([r.mobileNo, r.investorName, r.sector || "", r.amountBdt || 0, r.amountUsd ?? r.amount ?? 0, r.email || "", r.date || "", r.status]));
+  const csv = rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement("a"), { href: url, download: "gold-and-rupa-investor-entries.csv" }).click();
+  URL.revokeObjectURL(url);
+  toast("Investor CSV downloaded");
+});
+
+document.getElementById("btnInvestorPrint")?.addEventListener("click", () => {
+  window.print();
 });
 
 applyLanguage();
