@@ -37,10 +37,13 @@ rules_version = '2';
 //   - category: string (required, 1..100 chars)
 //   - status: string (required, enum: ['Active', 'In Maintenance', 'Reserved', 'Retired'])
 //   - cost: number (required, >= 0 and <= 1000000000)
+//   - amountBdt: number (optional, >= 0 and <= 100000000000)
 //   - date: string | timestamp (optional, <= 40 chars if string)
 //   - life: number (optional, 1..100)
 //   - location: string (optional, <= 200 chars)
 //   - custodian: string (optional, <= 120 chars)
+//   - mobileNo: string (optional, <= 24 chars)
+//   - email: string (optional, empty string or valid email format, <= 254 chars)
 //   - notes: string (optional, <= 2000 chars)
 //   - createdAt / updatedAt: timestamp | string (optional)
 //   - createdBy / createdByUid / updatedBy / updatedByUid: string (optional, <= 128 chars)
@@ -203,7 +206,7 @@ service cloud.firestore {
     }
 
     function isValidAsset(data) {
-      return data.keys().size() <= 25 &&
+      return data.keys().size() <= 28 &&
              hasRequiredFields(data, ['id', 'tag', 'name', 'category', 'status', 'cost']) &&
              isValidBoundedString(data.id, 1, 128) &&
              isValidBoundedString(data.tag, 1, 64) &&
@@ -213,10 +216,13 @@ service cloud.firestore {
              data.cost is number &&
              data.cost >= 0 &&
              data.cost <= 1000000000 &&
+             (!('amountBdt' in data) || (data.amountBdt is number && data.amountBdt >= 0 && data.amountBdt <= 100000000000)) &&
              (!('date' in data) || data.date is timestamp || isValidBoundedString(data.date, 0, 40)) &&
              (!('life' in data) || (data.life is number && data.life >= 1 && data.life <= 100)) &&
              isOptionalBoundedString(data, 'location', 200) &&
              isOptionalBoundedString(data, 'custodian', 120) &&
+             isOptionalBoundedString(data, 'mobileNo', 24) &&
+             (!('email' in data) || data.email == '' || isValidEmail(data.email)) &&
              isOptionalBoundedString(data, 'notes', 2000) &&
              isOptionalTimestampOrString(data, 'createdAt') &&
              isOptionalTimestampOrString(data, 'updatedAt') &&

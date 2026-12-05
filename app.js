@@ -699,14 +699,14 @@ function renderInventory() {
       </div>`).join("")}</div>`;
   } else {
     wrap.innerHTML = `<div class="table-scroll"><table>
-      <thead><tr><th>Tag</th><th>Asset</th><th>Category</th><th>Status</th><th>Location</th><th>Custodian</th><th>Cost</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Tag</th><th>Name</th><th>Category</th><th>Mobile No</th><th>Email</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Actions</th></tr></thead>
       <tbody>${list.map(a => `<tr>
         <td><strong>${esc(a.tag)}</strong></td>
         <td>${esc(a.name)}</td>
         <td>${esc(a.category)}</td>
-        <td><span class="status-chip ${statusClass(a.status)}">${esc(a.status)}</span></td>
-        <td>${esc(a.location)}</td>
-        <td>${esc(a.custodian)}</td>
+        <td>${esc(a.mobileNo || a.custodian || "—")}</td>
+        <td>${esc(a.email || "—")}</td>
+        <td>${a.amountBdt ? fmtBdt(a.amountBdt) : "—"}</td>
         <td><strong>${fmtMoney(a.cost)}</strong></td>
         <td><div class="action-row">
           <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
@@ -872,21 +872,51 @@ window.openDetail = id => {
   document.getElementById("detailModal").hidden = false;
 };
 
+const CUSTOM_CATS_KEY = "gold_and_rupa_custom_categories_v1";
+
+function loadCustomCategories() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(CUSTOM_CATS_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function syncAssetCategoryOptions(selectedVal = "") {
+  const sel = document.getElementById("assetCategory");
+  if (!sel) return;
+  const base = [
+    "Gold Trading",
+    "Rupa Trading",
+    "Oil Trading",
+    "Software Development and Selling",
+    "Online Business & Commodity Trading",
+    "Academic Courses Development and Selling",
+    "Land Selling and Flat Share Selling",
+    "Agri"
+  ];
+  const fromAssets = state.assets.map(a => a.category).filter(Boolean);
+  const allCats = [...new Set([...base, ...loadCustomCategories(), ...fromAssets])];
+  sel.innerHTML = allCats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  if (selectedVal && allCats.includes(selectedVal)) sel.value = selectedVal;
+}
+
 window.openEdit = id => {
   const a = state.assets.find(x => x.id === id);
   if (!a) return;
-  document.getElementById("assetModalTitle").textContent = "Edit Asset";
+  document.getElementById("assetModalTitle").textContent = "Edit Investor / Asset";
   document.getElementById("assetEditId").value = a.id;
-  document.getElementById("assetName").value = a.name;
-  document.getElementById("assetTag").value = a.tag;
-  document.getElementById("assetCategory").value = a.category;
-  document.getElementById("assetStatus").value = a.status;
-  document.getElementById("assetCost").value = a.cost;
-  document.getElementById("assetDate").value = a.date;
-  document.getElementById("assetLife").value = a.life;
-  document.getElementById("assetLocation").value = a.location;
-  document.getElementById("assetCustodian").value = a.custodian;
-  document.getElementById("assetNotes").value = a.notes || "";
+  document.getElementById("assetName").value = a.name || "";
+  document.getElementById("assetMobileNo").value = a.mobileNo || a.custodian || "";
+  document.getElementById("assetEmail").value = a.email || "";
+  document.getElementById("assetAmountBdt").value = a.amountBdt ?? 0;
+  document.getElementById("assetCost").value = a.cost ?? 0;
+  syncAssetCategoryOptions(a.category);
+  document.getElementById("assetTag").value = a.tag || "";
+  document.getElementById("assetStatus").value = a.status || "Active";
+  document.getElementById("assetDate").value = a.date || new Date().toISOString().slice(0, 10);
+  document.getElementById("assetLife").value = a.life || 5;
   document.getElementById("assetModal").hidden = false;
 };
 
@@ -946,11 +976,14 @@ window.deleteUserAccount = async (uid, email) => {
 };
 
 function openAddAsset() {
-  document.getElementById("assetModalTitle").textContent = "Register New Asset";
+  document.getElementById("assetModalTitle").textContent = "New Asset / Investor";
   document.getElementById("assetForm").reset();
   document.getElementById("assetEditId").value = "";
+  syncAssetCategoryOptions();
   document.getElementById("assetTag").value = "GRT-AST-" + (1001 + state.assets.length);
+  document.getElementById("assetStatus").value = "Active";
   document.getElementById("assetDate").value = new Date().toISOString().slice(0, 10);
+  document.getElementById("assetLife").value = "5";
   document.getElementById("assetModal").hidden = false;
 }
 
@@ -1023,22 +1056,50 @@ document.getElementById("sortAssets").addEventListener("change", renderInventory
 document.getElementById("depMethod").addEventListener("change", renderValuation);
 document.getElementById("filterReportUser").addEventListener("change", renderAdminPanel);
 
+document.getElementById("btnAddAssetCategory")?.addEventListener("click", () => {
+  const input = document.getElementById("newAssetCategoryInput");
+  const val = input.value.trim().slice(0, 100);
+  if (!val) {
+    toast("Please type a category name first");
+    return;
+  }
+  const custom = loadCustomCategories();
+  if (!custom.includes(val)) {
+    custom.push(val);
+    localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify(custom));
+  }
+  syncAssetCategoryOptions(val);
+  input.value = "";
+  toast("Category added: " + val);
+});
+
 document.getElementById("assetForm").addEventListener("submit", async e => {
   e.preventDefault();
   const editId = document.getElementById("assetEditId").value;
   const docId = editId || "a" + Date.now();
+  const mobileNo = document.getElementById("assetMobileNo").value.trim().slice(0, 24);
+  const email = document.getElementById("assetEmail").value.trim().toLowerCase();
+  const amountBdt = Number(document.getElementById("assetAmountBdt").value || 0);
+  const amountUsd = Number(document.getElementById("assetCost").value || 0);
+  const investorName = document.getElementById("assetName").value.trim().slice(0, 200);
+  const category = document.getElementById("assetCategory").value;
+  const dateStr = document.getElementById("assetDate").value || new Date().toISOString().slice(0, 10);
+
   const payload = {
     id: docId,
-    name: document.getElementById("assetName").value.trim().slice(0, 200),
-    tag: document.getElementById("assetTag").value.trim().slice(0, 64),
-    category: document.getElementById("assetCategory").value,
-    status: document.getElementById("assetStatus").value,
-    cost: Number(document.getElementById("assetCost").value),
-    date: document.getElementById("assetDate").value,
-    life: Number(document.getElementById("assetLife").value),
-    location: document.getElementById("assetLocation").value.trim().slice(0, 200),
-    custodian: document.getElementById("assetCustodian").value.trim().slice(0, 120),
-    notes: document.getElementById("assetNotes").value.trim().slice(0, 2000),
+    name: investorName,
+    tag: document.getElementById("assetTag").value.trim() || ("GRT-AST-" + (1001 + state.assets.length)),
+    category,
+    status: document.getElementById("assetStatus").value || "Active",
+    cost: amountUsd,
+    amountBdt,
+    mobileNo,
+    email,
+    date: dateStr,
+    life: Number(document.getElementById("assetLife").value || 5),
+    location: category,
+    custodian: mobileNo,
+    notes: `BDT ${amountBdt} | Email: ${email}`,
     updatedAt: serverTimestamp(),
     updatedByUid: currentAuthUser.uid,
     updatedByName: currentProfile.displayName
@@ -1047,8 +1108,8 @@ document.getElementById("assetForm").addEventListener("submit", async e => {
     if (editId) {
       await updateDoc(doc(db, "assets", docId), payload);
       await updateDoc(doc(db, "users", currentAuthUser.uid), { assetsUpdated: increment(1) });
-      await logActivity("ASSET_EDIT", "assets", docId, `Updated ${payload.tag} — ${payload.name}`);
-      toast("Asset updated in cloud");
+      await logActivity("ASSET_EDIT", "assets", docId, `Updated ${payload.name} (${mobileNo})`);
+      toast("Updated in cloud");
     } else {
       await setDoc(doc(db, "assets", docId), {
         ...payload,
@@ -1056,9 +1117,31 @@ document.getElementById("assetForm").addEventListener("submit", async e => {
         createdByUid: currentAuthUser.uid,
         createdByName: currentProfile.displayName
       });
+      // Also mirror into reportEntries so 1. Investment Report (PK: Mobile No) updates automatically
+      const repId = "rep_" + docId;
+      await setDoc(doc(db, "reportEntries", repId), {
+        id: repId,
+        mobileNo,
+        reportType: "investment",
+        investorName,
+        sector: category,
+        amount: amountUsd,
+        amountBdt,
+        amountUsd,
+        email,
+        date: dateStr,
+        status: "Active",
+        reference: payload.tag,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdByUid: currentAuthUser.uid,
+        createdByName: currentProfile.displayName,
+        updatedByUid: currentAuthUser.uid,
+        updatedByName: currentProfile.displayName
+      });
       await updateDoc(doc(db, "users", currentAuthUser.uid), { assetsCreated: increment(1) });
-      await logActivity("ASSET_ADD", "assets", docId, `Added ${payload.tag} — ${payload.name} (${fmtMoney(payload.cost)})`);
-      toast("Asset synced to cloud");
+      await logActivity("ASSET_ADD", "assets", docId, `Added ${investorName} (${mobileNo}) — ${category} | BDT ${amountBdt} / USD ${amountUsd}`);
+      toast("Added & synced to cloud");
     }
     document.getElementById("assetModal").hidden = true;
   } catch (err) {
