@@ -55,7 +55,7 @@ const I18N = {
     btnNewShort: "New Asset",
     grpWorkspace: "WORKSPACE",
     grpDivisions: "TRADING DIVISIONS",
-    grpActions: "QUICK ACTIONS",
+    grpSystem: "SYSTEM",
     navOverview: "Executive Overview",
     navRegistry: "Asset Registry",
     navMaint: "Maintenance & Care",
@@ -103,7 +103,7 @@ const I18N = {
     btnNewShort: "নতুন সম্পদ",
     grpWorkspace: "ওয়ার্কস্পেস",
     grpDivisions: "ট্রেডিং ডিভিশন",
-    grpActions: "দ্রুত অ্যাকশন",
+    grpSystem: "সিস্টেম",
     navOverview: "প্রধান ড্যাশবোর্ড",
     navRegistry: "সম্পদ তালিকা",
     navMaint: "মেইনটেন্যান্স ও সার্ভিস",
@@ -963,9 +963,9 @@ document.querySelectorAll(".seg-btn[data-range]").forEach(b => b.addEventListene
 
 document.getElementById("btnAddAsset").addEventListener("click", openAddAsset);
 document.getElementById("btnQuickAddTop").addEventListener("click", openAddAsset);
-document.getElementById("btnLogMaintLeft").addEventListener("click", openMaintModal);
+document.getElementById("btnLogMaintLeft")?.addEventListener("click", openMaintModal);
 document.getElementById("btnAddMaint").addEventListener("click", openMaintModal);
-document.getElementById("btnBackupJson").addEventListener("click", () => document.getElementById("backupModal").hidden = false);
+document.getElementById("btnBackupJson")?.addEventListener("click", () => document.getElementById("backupModal").hidden = false);
 document.getElementById("openSidebarBtn").addEventListener("click", openDrawer);
 document.getElementById("closeSidebarBtn").addEventListener("click", closeDrawer);
 document.getElementById("sidebarBackdrop").addEventListener("click", closeDrawer);
@@ -1121,7 +1121,7 @@ document.getElementById("btnSeedSampleAssets").addEventListener("click", async (
   }
 });
 
-document.getElementById("btnExportCsv").addEventListener("click", () => {
+document.getElementById("btnExportCsv")?.addEventListener("click", () => {
   const rows = [["Tag", "Name", "Category", "Status", "Cost", "Date", "Location", "Custodian", "Notes"]];
   state.assets.forEach(a => rows.push([a.tag, a.name, a.category, a.status, a.cost, a.date, a.location, a.custodian, a.notes || ""]));
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
