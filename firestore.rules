@@ -74,6 +74,28 @@ rules_version = '2';
 //   - actorRole: string (optional, enum: ['admin', 'staff'])
 //   - createdAt / timestamp: timestamp | string (optional)
 //
+// Collection: reportEntries
+// Document ID: {entryId}
+// Fields:
+//   - id: string (required, immutable, 1..128 chars)
+//   - mobileNo: string (required, Primary Key = Mobile No, 6..24 chars)
+//   - reportType: string (required, enum: ['investment', 'pnl', 'payment', 'distribution'])
+//   - investorName: string (required, 1..120 chars)
+//   - amount: number (required, -1000000000..1000000000)
+//   - date: timestamp | string (required, 1..40 chars if string)
+//   - status: string (required, 1..40 chars)
+//   - month: string (optional, <= 30 chars)
+//   - sector: string (optional, <= 120 chars)
+//   - paymentMethod: string (optional, <= 60 chars)
+//   - reference: string (optional, <= 120 chars)
+//   - notes: string (optional, <= 1000 chars)
+//   - revenue: number (optional, 0..1000000000)
+//   - expense: number (optional, 0..1000000000)
+//   - sharePercent: number (optional, 0..100)
+//   - createdAt / updatedAt: timestamp | string (optional, <= 64 chars if string)
+//   - createdByUid / updatedByUid: string (optional, <= 128 chars)
+//   - createdByName / updatedByName: string (optional, <= 120 chars)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -245,6 +267,41 @@ service cloud.firestore {
              isOptionalTimestampOrString(data, 'timestamp');
     }
 
+    function isValidReportEntry(data) {
+      return data.keys().size() <= 25 &&
+             data.keys().hasOnly([
+               'id', 'mobileNo', 'reportType', 'investorName', 'amount', 'date', 'status',
+               'month', 'sector', 'paymentMethod', 'reference', 'notes',
+               'revenue', 'expense', 'sharePercent',
+               'createdAt', 'updatedAt',
+               'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName'
+             ]) &&
+             hasRequiredFields(data, ['id', 'mobileNo', 'reportType', 'investorName', 'amount', 'date', 'status']) &&
+             isValidBoundedString(data.id, 1, 128) &&
+             isValidBoundedString(data.mobileNo, 6, 24) &&
+             data.reportType in ['investment', 'pnl', 'payment', 'distribution'] &&
+             isValidBoundedString(data.investorName, 1, 120) &&
+             data.amount is number &&
+             data.amount >= -1000000000 &&
+             data.amount <= 1000000000 &&
+             (data.date is timestamp || isValidBoundedString(data.date, 1, 40)) &&
+             isValidBoundedString(data.status, 1, 40) &&
+             isOptionalBoundedString(data, 'month', 30) &&
+             isOptionalBoundedString(data, 'sector', 120) &&
+             isOptionalBoundedString(data, 'paymentMethod', 60) &&
+             isOptionalBoundedString(data, 'reference', 120) &&
+             isOptionalBoundedString(data, 'notes', 1000) &&
+             isOptionalBoundedString(data, 'createdByUid', 128) &&
+             isOptionalBoundedString(data, 'createdByName', 120) &&
+             isOptionalBoundedString(data, 'updatedByUid', 128) &&
+             isOptionalBoundedString(data, 'updatedByName', 120) &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'updatedAt') &&
+             (!('revenue' in data) || (data.revenue is number && data.revenue >= 0 && data.revenue <= 1000000000)) &&
+             (!('expense' in data) || (data.expense is number && data.expense >= 0 && data.expense <= 1000000000)) &&
+             (!('sharePercent' in data) || (data.sharePercent is number && data.sharePercent >= 0 && data.sharePercent <= 100));
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -309,6 +366,16 @@ service cloud.firestore {
       allow create: if isActiveUser() && isValidActivityLog(request.resource.data);
       allow update: if false;
       allow delete: if isAdmin();
+    }
+
+    // Investor & PnL report entries keyed by mobileNo (active authenticated staff and admins)
+    match /reportEntries/{entryId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser() && isValidReportEntry(request.resource.data);
+      allow update: if isActiveUser() &&
+                       isValidReportEntry(request.resource.data) &&
+                       request.resource.data.id == resource.data.id;
+      allow delete: if isActiveUser();
     }
 
     // ===============================================================

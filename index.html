@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#7dd3fc" />
   <title>GOLD AND RUPA TRADING — Cloud Asset Management</title>
-  <link rel="stylesheet" href="styles.css?v=3.5" />
+  <link rel="stylesheet" href="styles.css?v=3.6" />
 </head>
 <body>
   <!-- AUTHENTICATION GATE (AUTHORIZED USERS ONLY) -->
@@ -153,16 +153,6 @@
           <span id="navCountAssets" class="btn-badge">0</span>
         </button>
 
-        <button class="btn-left nav-btn" data-view="maintenance" type="button">
-          <span class="btn-icon">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" />
-            </svg>
-          </span>
-          <span class="btn-label" data-i18n="navMaint">Maintenance &amp; Care</span>
-          <span id="navCountMaint" class="btn-badge badge-amber">0</span>
-        </button>
-
         <button class="btn-left nav-btn" data-view="valuation" type="button">
           <span class="btn-icon">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -171,6 +161,26 @@
           </span>
           <span class="btn-label" data-i18n="navValuation">Valuation &amp; Analytics</span>
         </button>
+
+        <!-- REPORTS DROPDOWN BUTTON -->
+        <div class="nav-dropdown-group" id="reportsMenuWrap">
+          <button id="btnReportsToggle" class="btn-left nav-dropdown-trigger" type="button" aria-expanded="false" aria-controls="reportsDropdown">
+            <span class="btn-icon">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+            </span>
+            <span class="btn-label" data-i18n="navReports">REPORTS</span>
+            <span class="dropdown-caret" aria-hidden="true">&#9662;</span>
+          </button>
+          <div id="reportsDropdown" class="nav-dropdown-list" hidden>
+            <button class="btn-left nav-sub-btn" data-report="investment" type="button">1. Investment Report</button>
+            <button class="btn-left nav-sub-btn" data-report="pnl" type="button">2. Monthly Profit &amp; Loss</button>
+            <button class="btn-left nav-sub-btn" data-report="payment" type="button">3. Payment Report</button>
+            <button class="btn-left nav-sub-btn" data-report="distribution" type="button">4. Profit Distribution</button>
+          </div>
+        </div>
 
         <!-- ADMIN ONLY PANEL BUTTON -->
         <button id="navAdminBtn" class="btn-left nav-btn" data-view="admin" type="button" hidden>
@@ -673,6 +683,48 @@
           </button>
         </div>
       </section>
+
+      <!-- VIEW 7: REPORTS (PRIMARY KEY = MOBILE NO) -->
+      <section id="view-reports" class="view-section" aria-label="Financial and Investor Reports">
+        <div class="surface-card" style="margin-bottom:16px;">
+          <div class="card-header" style="margin-bottom:12px;">
+            <div>
+              <div class="hero-badge" style="margin-bottom:8px;">PRIMARY KEY: MOBILE NO</div>
+              <h3 id="reportActiveHeading" style="margin:0;">Investment Report</h3>
+              <p class="card-subtitle">All 4 reports are linked by Investor <strong>Mobile No (Primary Key)</strong> with live Cloud Firestore sync.</p>
+            </div>
+            <div class="action-row">
+              <button id="btnAddReportEntry" class="btn-pill btn-pill-primary" type="button">+ Add Entry (Mobile No)</button>
+              <button id="btnExportReportCsv" class="btn-pill btn-pill-outline" type="button">Export CSV</button>
+            </div>
+          </div>
+
+          <div class="filter-bar" style="margin-bottom:0;">
+            <div class="filter-group">
+              <label for="reportMobileFilter">Lookup by Mobile No (Primary Key)</label>
+              <input id="reportMobileFilter" type="search" placeholder="Enter Mobile No e.g. 01711000001..." />
+            </div>
+            <div class="filter-group">
+              <label for="reportMobileSelect">Quick Select Mobile No</label>
+              <select id="reportMobileSelect">
+                <option value="all">All Mobile Numbers</option>
+              </select>
+            </div>
+            <div class="view-toggle" role="tablist" aria-label="Report Type">
+              <button class="toggle-btn report-tab-btn active" data-report-tab="investment" type="button">Investment</button>
+              <button class="toggle-btn report-tab-btn" data-report-tab="pnl" type="button">Profit &amp; Loss</button>
+              <button class="toggle-btn report-tab-btn" data-report-tab="payment" type="button">Payment</button>
+              <button class="toggle-btn report-tab-btn" data-report-tab="distribution" type="button">Distribution</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="reportKpiGrid"></div>
+
+        <article class="surface-card">
+          <div id="reportTableWrap"></div>
+        </article>
+      </section>
     </main>
   </div>
 
@@ -787,6 +839,95 @@
     </div>
   </div>
 
+  <!-- MODAL: ADD / EDIT REPORT ENTRY (PK = MOBILE NO) -->
+  <div id="reportModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="reportModalTitle">Add Report Entry (Primary Key: Mobile No)</h3>
+        <button class="icon-btn" data-close="reportModal" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="reportForm">
+        <input type="hidden" id="reportEditId" />
+        <div class="form-grid">
+          <div class="field">
+            <label for="repMobileNo">Mobile No (Primary Key) *</label>
+            <input id="repMobileNo" type="tel" required minlength="6" maxlength="24" placeholder="e.g. 01711000001" />
+          </div>
+          <div class="field">
+            <label for="repType">Report Type *</label>
+            <select id="repType" required>
+              <option value="investment">1. Investment Report</option>
+              <option value="pnl">2. Monthly Profit &amp; Loss</option>
+              <option value="payment">3. Payment Report</option>
+              <option value="distribution">4. Profit Distribution</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="repInvestorName">Investor / Party Name *</label>
+            <input id="repInvestorName" type="text" required placeholder="e.g. Rupa Rahman" />
+          </div>
+          <div class="field">
+            <label for="repDate">Date *</label>
+            <input id="repDate" type="date" required />
+          </div>
+          <div class="field">
+            <label for="repMonth">Month (YYYY-MM)</label>
+            <input id="repMonth" type="month" />
+          </div>
+          <div class="field">
+            <label for="repSector">Sector / Category</label>
+            <input id="repSector" type="text" placeholder="e.g. Gold Trading / Agri" />
+          </div>
+          <div class="field">
+            <label for="repAmount">Amount / Net Profit ($) *</label>
+            <input id="repAmount" type="number" step="0.01" required placeholder="5000.00" />
+          </div>
+          <div class="field">
+            <label for="repStatus">Status *</label>
+            <select id="repStatus" required>
+              <option value="Active">Active</option>
+              <option value="Paid">Paid</option>
+              <option value="Pending">Pending</option>
+              <option value="Profit">Profit</option>
+              <option value="Loss">Loss</option>
+              <option value="Distributed">Distributed</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="repRevenue">Revenue ($) (for P&amp;L)</label>
+            <input id="repRevenue" type="number" min="0" step="0.01" placeholder="0" />
+          </div>
+          <div class="field">
+            <label for="repExpense">Expense ($) (for P&amp;L)</label>
+            <input id="repExpense" type="number" min="0" step="0.01" placeholder="0" />
+          </div>
+          <div class="field">
+            <label for="repSharePercent">Profit Share % (Distribution)</label>
+            <input id="repSharePercent" type="number" min="0" max="100" step="0.01" placeholder="0" />
+          </div>
+          <div class="field">
+            <label for="repMethod">Payment Method</label>
+            <select id="repMethod">
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="bKash">bKash</option>
+              <option value="Nagad">Nagad</option>
+              <option value="Cash">Cash</option>
+              <option value="Cheque">Cheque</option>
+            </select>
+          </div>
+          <div class="field field-full">
+            <label for="repReference">Reference / Notes</label>
+            <input id="repReference" type="text" placeholder="Transaction ID, voucher #, or remarks..." />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-pill btn-pill-outline" data-close="reportModal" type="button">Cancel</button>
+          <button class="btn-pill btn-pill-primary" type="submit">Save Report Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: COMING SOON -->
   <div id="comingSoonModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="comingSoonTitle" hidden>
     <div class="modal-card coming-soon-card">
@@ -807,6 +948,6 @@
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=3.5"></script>
+  <script type="module" src="app.js?v=3.6"></script>
 </body>
 </html>

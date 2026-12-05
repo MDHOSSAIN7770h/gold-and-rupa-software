@@ -704,6 +704,38 @@ a.btn-left { text-decoration: none; }
   line-height: 1.45;
 }
 
+/* LEFT SIDEBAR REPORTS DROPDOWN */
+.nav-dropdown-group { margin-bottom: 4px; }
+.nav-dropdown-trigger { justify-content: space-between; }
+.dropdown-caret {
+  font-size: 12px;
+  transition: transform 180ms ease;
+}
+.nav-dropdown-trigger[aria-expanded="true"] .dropdown-caret {
+  transform: rotate(180deg);
+}
+.nav-dropdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 2px 0 6px 14px;
+  padding-left: 10px;
+  border-left: 2px solid var(--sky-200);
+}
+.nav-sub-btn {
+  min-height: 38px;
+  padding: 7px 10px;
+  margin-bottom: 0;
+  font-size: 12.8px;
+  font-weight: 600;
+}
+.nav-sub-btn.active {
+  background: var(--sky-100);
+  color: var(--sky-700);
+  border-color: var(--border-soft);
+  box-shadow: none;
+}
+
 .user-badge-box {
   display: flex;
   align-items: center;

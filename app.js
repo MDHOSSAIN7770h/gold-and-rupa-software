@@ -61,6 +61,7 @@ const I18N = {
     navMaint: "Maintenance & Care",
     navValuation: "Valuation & Analytics",
     navAdmin: "Admin Panel",
+    navReports: "REPORTS",
     navLocalBusiness: "LOCAL BUSINESS",
     actTicket: "Log Service Ticket",
     actCsv: "Export CSV Report",
@@ -110,6 +111,7 @@ const I18N = {
     navMaint: "মেইনটেন্যান্স ও সার্ভিস",
     navValuation: "মূল্যায়ন ও অবচয়",
     navAdmin: "অ্যাডমিন প্যানেল",
+    navReports: "রিপোর্টস",
     navLocalBusiness: "লোকাল বিজনেস",
     actTicket: "সার্ভিস টিকেট খুলুন",
     actCsv: "CSV রিপোর্ট ডাউনলোড",
@@ -152,9 +154,10 @@ const SAMPLE_MAINT = [
   { id: "m3", assetId: "a2", type: "Security Audit", status: "Completed", date: "2026-11-22", cost: 320, notes: "Biometric firmware & lock relay check" }
 ];
 
-let state = { assets: [], maintenance: [], users: [], activityLogs: [] };
+let state = { assets: [], maintenance: [], users: [], activityLogs: [], reportEntries: [] };
 let currentLang = localStorage.getItem(LANG_KEY) || "en";
 let currentView = "dashboard";
+let currentReportType = "investment";
 let chartRange = "6m";
 let inventoryMode = window.innerWidth < 680 ? "cards" : "table";
 
@@ -227,7 +230,8 @@ function applyLanguage() {
     maintenance: dict.navMaint,
     valuation: dict.navValuation,
     admin: dict.navAdmin,
-    "local-business": dict.navLocalBusiness
+    "local-business": dict.navLocalBusiness,
+    reports: dict.navReports
   };
   document.getElementById("pageHeading").textContent = viewTitles[currentView] || dict.navOverview;
 }
@@ -306,6 +310,12 @@ function startCloudSync(user, profile) {
     renderAll();
   }, err => toast("Maint sync error: " + err.message)));
 
+  const reportsRef = collection(db, "reportEntries");
+  unsubscribers.push(onSnapshot(reportsRef, snap => {
+    state.reportEntries = snap.docs.map(d => d.data()).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    renderReports();
+  }, () => {}));
+
   if (profile.role === "admin") {
     document.getElementById("navAdminBtn").hidden = false;
     unsubscribers.push(onSnapshot(collection(db, "users"), snap => {
@@ -350,7 +360,7 @@ function exitToAuthGate(errorMsg = "") {
   currentAuthUser = null;
   currentProfile = null;
   loginLoggedForUid = null;
-  state = { assets: [], maintenance: [], users: [], activityLogs: [] };
+  state = { assets: [], maintenance: [], users: [], activityLogs: [], reportEntries: [] };
   document.getElementById("appShell").hidden = true;
   document.getElementById("authGate").hidden = false;
   if (errorMsg) showGateError("loginError", errorMsg);
@@ -492,11 +502,13 @@ document.getElementById("bootstrapForm").addEventListener("submit", async e => {
 // RENDERING FUNCTIONS
 function renderAll() {
   document.getElementById("navCountAssets").textContent = state.assets.length;
-  document.getElementById("navCountMaint").textContent = state.maintenance.filter(m => m.status !== "Completed").length;
+  const maintBadge = document.getElementById("navCountMaint");
+  if (maintBadge) maintBadge.textContent = state.maintenance.filter(m => m.status !== "Completed").length;
   renderDashboard();
   renderInventory();
   renderMaintenance();
   renderValuation();
+  renderReports();
   if (currentProfile?.role === "admin") renderAdminPanel();
 }
 
@@ -1152,11 +1164,244 @@ document.getElementById("btnExportUserReport").addEventListener("click", () => {
 });
 
 document.getElementById("btnDownloadJson").addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify({ assets: state.assets, maintenance: state.maintenance }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ assets: state.assets, maintenance: state.maintenance, reportEntries: state.reportEntries }, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   Object.assign(document.createElement("a"), { href: url, download: "gold-and-rupa-cloud-backup.json" }).click();
   URL.revokeObjectURL(url);
   toast("Cloud JSON backup downloaded");
+});
+
+// REPORTS MODULE (PRIMARY KEY = MOBILE NO)
+const REPORT_TITLES = {
+  investment: "1. Investment Report (PK: Mobile No)",
+  pnl: "2. Monthly Profit & Loss (PK: Mobile No)",
+  payment: "3. Payment Report (PK: Mobile No)",
+  distribution: "4. Profit Distribution (PK: Mobile No)"
+};
+
+function openReportType(type) {
+  currentReportType = type || "investment";
+  document.querySelectorAll(".nav-sub-btn").forEach(b => b.classList.toggle("active", b.dataset.report === currentReportType));
+  document.querySelectorAll(".report-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.reportTab === currentReportType));
+  switchView("reports");
+}
+
+function getFilteredReportEntries() {
+  const typed = (document.getElementById("reportMobileFilter")?.value || "").trim().toLowerCase();
+  const picked = document.getElementById("reportMobileSelect")?.value || "all";
+  return state.reportEntries.filter(r => {
+    const m = (r.mobileNo || "").toLowerCase();
+    const matchMobile = (!typed || m.includes(typed)) && (picked === "all" || r.mobileNo === picked);
+    return matchMobile;
+  });
+}
+
+function renderReports() {
+  const heading = document.getElementById("reportActiveHeading");
+  if (!heading) return;
+  heading.textContent = REPORT_TITLES[currentReportType] || REPORT_TITLES.investment;
+  document.querySelectorAll(".report-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.reportTab === currentReportType));
+  document.querySelectorAll(".nav-sub-btn").forEach(b => b.classList.toggle("active", b.dataset.report === currentReportType));
+
+  // Populate Quick Select Mobile No dropdown (Primary Key list)
+  const select = document.getElementById("reportMobileSelect");
+  const prevVal = select.value || "all";
+  const uniqueMobiles = [...new Set(state.reportEntries.map(r => r.mobileNo).filter(Boolean))].sort();
+  select.innerHTML = `<option value="all">All Mobile Numbers (${uniqueMobiles.length})</option>` +
+    uniqueMobiles.map(m => {
+      const sample = state.reportEntries.find(r => r.mobileNo === m);
+      return `<option value="${esc(m)}">${esc(m)} — ${esc(sample?.investorName || "")}</option>`;
+    }).join("");
+  select.value = uniqueMobiles.includes(prevVal) ? prevVal : "all";
+
+  const scopedAllTypes = getFilteredReportEntries();
+  const sumByType = t => scopedAllTypes.filter(r => r.reportType === t).reduce((s, r) => s + Number(r.amount || 0), 0);
+
+  document.getElementById("reportKpiGrid").innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Total Investment</div><div class="kpi-value" style="color:#0284c7;">${fmtMoney(sumByType("investment"))}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Monthly Profit &amp; Loss</div><div class="kpi-value" style="color:${sumByType("pnl") >= 0 ? "#059669" : "#dc2626"};">${fmtMoney(sumByType("pnl"))}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Total Payments</div><div class="kpi-value">${fmtMoney(sumByType("payment"))}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Profit Distributed</div><div class="kpi-value" style="color:#d97706;">${fmtMoney(sumByType("distribution"))}</div></div>
+  `;
+
+  const rows = scopedAllTypes.filter(r => r.reportType === currentReportType);
+  const wrap = document.getElementById("reportTableWrap");
+  if (!rows.length) {
+    wrap.innerHTML = `<p style="text-align:center;padding:24px;color:#64748b;">No entries found for <strong>${esc(REPORT_TITLES[currentReportType])}</strong>. Click <strong>+ Add Entry (Mobile No)</strong> to record one.</p>`;
+    return;
+  }
+
+  let headers = "";
+  let body = "";
+  if (currentReportType === "investment") {
+    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Sector</th><th>Date</th><th>Amount</th><th>Status</th><th>Reference</th><th>Actions</th>";
+    body = rows.map(r => `<tr>
+      <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.sector || "—")}</td>
+      <td>${esc(r.date)}</td><td><strong>${fmtMoney(r.amount)}</strong></td>
+      <td><span class="status-chip st-active">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
+      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button><button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button></div></td>
+    </tr>`).join("");
+  } else if (currentReportType === "pnl") {
+    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Month</th><th>Revenue</th><th>Expense</th><th>Net P&amp;L</th><th>Status</th><th>Actions</th>";
+    body = rows.map(r => `<tr>
+      <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.month || r.date)}</td>
+      <td>${fmtMoney(r.revenue || 0)}</td><td>${fmtMoney(r.expense || 0)}</td>
+      <td><strong style="color:${Number(r.amount) >= 0 ? "#059669" : "#dc2626"};">${fmtMoney(r.amount)}</strong></td>
+      <td><span class="status-chip ${Number(r.amount) >= 0 ? "st-active" : "st-maint"}">${esc(r.status)}</span></td>
+      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button><button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button></div></td>
+    </tr>`).join("");
+  } else if (currentReportType === "payment") {
+    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th><th>Reference</th><th>Actions</th>";
+    body = rows.map(r => `<tr>
+      <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.date)}</td>
+      <td>${esc(r.paymentMethod || "—")}</td><td><strong>${fmtMoney(r.amount)}</strong></td>
+      <td><span class="status-chip ${r.status === "Paid" ? "st-active" : "st-maint"}">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
+      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button><button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button></div></td>
+    </tr>`).join("");
+  } else {
+    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Month</th><th>Share %</th><th>Distributed Profit</th><th>Status</th><th>Reference</th><th>Actions</th>";
+    body = rows.map(r => `<tr>
+      <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.month || r.date)}</td>
+      <td>${Number(r.sharePercent || 0)}%</td><td><strong style="color:#d97706;">${fmtMoney(r.amount)}</strong></td>
+      <td><span class="status-chip st-active">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
+      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button><button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button></div></td>
+    </tr>`).join("");
+  }
+
+  wrap.innerHTML = `<div class="table-scroll"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function openReportModal(presetType) {
+  document.getElementById("reportModalTitle").textContent = "Add Report Entry (Primary Key: Mobile No)";
+  document.getElementById("reportForm").reset();
+  document.getElementById("reportEditId").value = "";
+  document.getElementById("repType").value = presetType || currentReportType;
+  document.getElementById("repDate").value = new Date().toISOString().slice(0, 10);
+  document.getElementById("repMonth").value = new Date().toISOString().slice(0, 7);
+  const activeMobile = document.getElementById("reportMobileSelect")?.value;
+  if (activeMobile && activeMobile !== "all") document.getElementById("repMobileNo").value = activeMobile;
+  document.getElementById("reportModal").hidden = false;
+}
+
+window.editReportEntry = id => {
+  const r = state.reportEntries.find(x => x.id === id);
+  if (!r) return;
+  document.getElementById("reportModalTitle").textContent = "Edit Report Entry (PK: " + r.mobileNo + ")";
+  document.getElementById("reportEditId").value = r.id;
+  document.getElementById("repMobileNo").value = r.mobileNo;
+  document.getElementById("repType").value = r.reportType;
+  document.getElementById("repInvestorName").value = r.investorName;
+  document.getElementById("repDate").value = r.date || "";
+  document.getElementById("repMonth").value = r.month || "";
+  document.getElementById("repSector").value = r.sector || "";
+  document.getElementById("repAmount").value = r.amount;
+  document.getElementById("repStatus").value = r.status;
+  document.getElementById("repRevenue").value = r.revenue ?? "";
+  document.getElementById("repExpense").value = r.expense ?? "";
+  document.getElementById("repSharePercent").value = r.sharePercent ?? "";
+  document.getElementById("repMethod").value = r.paymentMethod || "Bank Transfer";
+  document.getElementById("repReference").value = r.reference || "";
+  document.getElementById("reportModal").hidden = false;
+};
+
+window.deleteReportEntry = async id => {
+  const r = state.reportEntries.find(x => x.id === id);
+  try {
+    await deleteDoc(doc(db, "reportEntries", id));
+    await logActivity("REPORT_DELETE", "reportEntries", id, `Deleted ${r?.reportType} entry for Mobile ${r?.mobileNo}`);
+    toast("Report entry deleted");
+  } catch (err) {
+    toast("Error: " + err.message);
+  }
+};
+
+document.getElementById("btnReportsToggle").addEventListener("click", () => {
+  const btn = document.getElementById("btnReportsToggle");
+  const list = document.getElementById("reportsDropdown");
+  const open = list.hidden;
+  list.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+});
+
+document.querySelectorAll(".nav-sub-btn[data-report]").forEach(btn => {
+  btn.addEventListener("click", () => openReportType(btn.dataset.report));
+});
+
+document.querySelectorAll(".report-tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => openReportType(btn.dataset.reportTab));
+});
+
+document.getElementById("reportMobileFilter").addEventListener("input", renderReports);
+document.getElementById("reportMobileSelect").addEventListener("change", renderReports);
+document.getElementById("btnAddReportEntry").addEventListener("click", () => openReportModal(currentReportType));
+
+["repRevenue", "repExpense"].forEach(id => {
+  document.getElementById(id).addEventListener("input", () => {
+    if (document.getElementById("repType").value !== "pnl") return;
+    const rev = Number(document.getElementById("repRevenue").value || 0);
+    const exp = Number(document.getElementById("repExpense").value || 0);
+    if (rev || exp) {
+      document.getElementById("repAmount").value = (rev - exp).toFixed(2);
+      document.getElementById("repStatus").value = rev - exp >= 0 ? "Profit" : "Loss";
+    }
+  });
+});
+
+document.getElementById("reportForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const editId = document.getElementById("reportEditId").value;
+  const docId = editId || "rep_" + Date.now();
+  const payload = {
+    id: docId,
+    mobileNo: document.getElementById("repMobileNo").value.trim().slice(0, 24),
+    reportType: document.getElementById("repType").value,
+    investorName: document.getElementById("repInvestorName").value.trim().slice(0, 120),
+    date: document.getElementById("repDate").value,
+    month: document.getElementById("repMonth").value.trim().slice(0, 30),
+    sector: document.getElementById("repSector").value.trim().slice(0, 120),
+    amount: Number(document.getElementById("repAmount").value),
+    status: document.getElementById("repStatus").value,
+    revenue: Number(document.getElementById("repRevenue").value || 0),
+    expense: Number(document.getElementById("repExpense").value || 0),
+    sharePercent: Number(document.getElementById("repSharePercent").value || 0),
+    paymentMethod: document.getElementById("repMethod").value,
+    reference: document.getElementById("repReference").value.trim().slice(0, 120),
+    updatedAt: serverTimestamp(),
+    updatedByUid: currentAuthUser.uid,
+    updatedByName: currentProfile.displayName
+  };
+  try {
+    if (editId) {
+      await updateDoc(doc(db, "reportEntries", docId), payload);
+      await logActivity("REPORT_EDIT", "reportEntries", docId, `Updated ${payload.reportType} for PK ${payload.mobileNo}`);
+      toast("Report entry updated");
+    } else {
+      await setDoc(doc(db, "reportEntries", docId), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        createdByUid: currentAuthUser.uid,
+        createdByName: currentProfile.displayName
+      });
+      await logActivity("REPORT_ADD", "reportEntries", docId, `Added ${payload.reportType} for PK ${payload.mobileNo} (${fmtMoney(payload.amount)})`);
+      toast("Report entry synced to cloud");
+    }
+    document.getElementById("reportModal").hidden = true;
+    openReportType(payload.reportType);
+  } catch (err) {
+    toast("Save error: " + err.message);
+  }
+});
+
+document.getElementById("btnExportReportCsv").addEventListener("click", () => {
+  const rowsData = getFilteredReportEntries().filter(r => r.reportType === currentReportType);
+  const rows = [["Mobile No (PK)", "Report Type", "Investor Name", "Date", "Month", "Sector", "Revenue", "Expense", "Share %", "Amount", "Method", "Status", "Reference"]];
+  rowsData.forEach(r => rows.push([r.mobileNo, r.reportType, r.investorName, r.date, r.month || "", r.sector || "", r.revenue || 0, r.expense || 0, r.sharePercent || 0, r.amount, r.paymentMethod || "", r.status, r.reference || ""]));
+  const csv = rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement("a"), { href: url, download: `gold-and-rupa-${currentReportType}-report.csv` }).click();
+  URL.revokeObjectURL(url);
+  toast("Report CSV downloaded");
 });
 
 applyLanguage();
