@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#7dd3fc" />
+  <title>GOLD AND RUPA TRADING — Asset Management Software</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+  <!-- SKY BLUE PAGE SHELL -->
+  <div class="app-shell">
+    <!-- LEFT-SIDE NAVIGATION & RESPONSIVE ACTION BUTTON PANEL -->
+    <aside id="leftSidebar" class="left-sidebar" aria-label="Left Side Navigation and Actions">
+      <div class="brand-card">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="crestSky" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#0284c7" />
+                <stop offset="100%" stop-color="#0369a1" />
+              </linearGradient>
+              <linearGradient id="crestGold" x1="14" y1="12" x2="50" y2="48" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fde68a" />
+                <stop offset="55%" stop-color="#fbbf24" />
+                <stop offset="100%" stop-color="#d97706" />
+              </linearGradient>
+            </defs>
+            <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#crestSky)" />
+            <path d="M32 12L50 22V42L32 52L14 42V22L32 12Z" fill="#faf9f6" fill-opacity="0.16" stroke="#fde68a" stroke-width="2" />
+            <path d="M32 12L50 22L32 32L14 22L32 12Z" fill="url(#crestGold)" />
+            <path d="M32 32V52" stroke="#faf9f6" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="32" cy="32" r="4.2" fill="#faf9f6" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-eyebrow" data-i18n="brandEyebrow">TRADING ENTERPRISE</span>
+          <h1 class="brand-title">GOLD AND RUPA TRADING</h1>
+          <span class="brand-sub" data-i18n="brandSub">Asset Command Suite</span>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn mobile-only" type="button" aria-label="Close menu">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-cta-wrap">
+        <button id="btnAddAsset" class="btn-left btn-left-primary" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          </span>
+          <span class="btn-label" data-i18n="btnRegister">Register New Asset</span>
+          <span class="btn-kbd">+</span>
+        </button>
+      </div>
+
+      <nav class="left-nav" aria-label="Main Sections">
+        <div class="nav-group-label" data-i18n="grpWorkspace">WORKSPACE</div>
+
+        <button class="btn-left nav-btn active" data-view="dashboard" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="9" rx="2" /><rect x="14" y="3" width="7" height="5" rx="2" />
+              <rect x="14" y="12" width="7" height="9" rx="2" /><rect x="3" y="16" width="7" height="5" rx="2" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="navOverview">Executive Overview</span>
+        </button>
+
+        <button class="btn-left nav-btn" data-view="inventory" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+              <path d="m3.3 7 8.7 5 8.7-5M12 22V12" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="navRegistry">Asset Registry</span>
+          <span id="navCountAssets" class="btn-badge">0</span>
+        </button>
+
+        <button class="btn-left nav-btn" data-view="maintenance" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="navMaint">Maintenance &amp; Care</span>
+          <span id="navCountMaint" class="btn-badge badge-amber">0</span>
+        </button>
+
+        <button class="btn-left nav-btn" data-view="valuation" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="navValuation">Valuation &amp; Analytics</span>
+        </button>
+
+        <div class="nav-group-label" data-i18n="grpActions">QUICK ACTIONS</div>
+
+        <button id="btnLogMaintLeft" class="btn-left" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 3" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="actTicket">Log Service Ticket</span>
+        </button>
+
+        <button id="btnExportCsv" class="btn-left" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="actCsv">Export CSV Report</span>
+        </button>
+
+        <button id="btnBackupJson" class="btn-left" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="actBackup">Backup / Restore</span>
+        </button>
+
+        <button id="btnLangToggle" class="btn-left" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+            </svg>
+          </span>
+          <span class="btn-label" id="langToggleLabel">Language: EN / বাংলা</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="health-pill"><span class="pulse-dot"></span><span data-i18n="vaultSynced">Trading Vault Synced</span></div>
+        <p class="footer-note">GOLD AND RUPA TRADING &bull; v2.5 Pro</p>
+      </div>
+    </aside>
+
+    <!-- OFF-WHITE BODY WORKSPACE -->
+    <main class="offwhite-body" id="mainWorkspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openSidebarBtn" class="btn-responsive-menu" type="button" aria-label="Open navigation menu">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+            <span class="menu-text">Menu</span>
+          </button>
+          <div>
+            <h2 id="pageHeading" class="page-heading">Executive Overview</h2>
+            <p id="pageSubheading" class="page-subheading">Real-time asset telemetry, valuation &amp; lifecycle tracking for GOLD AND RUPA TRADING</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input id="globalSearch" type="search" placeholder="Search tag, name, custodian..." aria-label="Search assets" />
+          </div>
+          <button id="btnQuickAddTop" class="btn-pill btn-pill-sky" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            <span data-i18n="btnNewShort">New Asset</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- VIEW 1: EXECUTIVE OVERVIEW -->
+      <section id="view-dashboard" class="view-section active" aria-label="Executive Overview">
+        <div class="hero-card">
+          <div class="hero-content">
+            <div class="hero-badge" data-i18n="heroBadge">GOLD AND RUPA TRADING &bull; PORTFOLIO COMMAND</div>
+            <h3 data-i18n="heroTitle">Precision Asset Control Across Trading Floors, Vaults &amp; Fleet</h3>
+            <p data-i18n="heroDesc">Track bullion security systems, XRF assay analyzers, trading terminals, and armored dispatch vehicles inside an off-white &amp; sky-blue workspace built for all devices.</p>
+            <div class="hero-actions">
+              <button class="btn-pill btn-pill-primary" data-jump="inventory" type="button" data-i18n="heroBtnBrowse">Browse All Assets</button>
+              <button class="btn-pill btn-pill-outline" data-jump="valuation" type="button" data-i18n="heroBtnVal">Depreciation Engine</button>
+            </div>
+          </div>
+          <div class="hero-graphic" aria-hidden="true">
+            <svg viewBox="0 0 340 205" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="skyGlass" x1="0" y1="0" x2="340" y2="205" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.24" /><stop offset="100%" stop-color="#0284c7" stop-opacity="0.08" />
+                </linearGradient>
+                <linearGradient id="goldTop" x1="120" y1="30" x2="220" y2="95" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#fef08a" /><stop offset="50%" stop-color="#fbbf24" /><stop offset="100%" stop-color="#f59e0b" />
+                </linearGradient>
+                <linearGradient id="skyLeft" x1="114" y1="60" x2="170" y2="155" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#0284c7" /><stop offset="100%" stop-color="#0369a1" />
+                </linearGradient>
+                <linearGradient id="skyRight" x1="170" y1="60" x2="226" y2="155" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#38bdf8" /><stop offset="100%" stop-color="#0284c7" />
+                </linearGradient>
+              </defs>
+              <rect x="8" y="8" width="324" height="189" rx="24" fill="url(#skyGlass)" stroke="#bae6fd" stroke-width="1.5" />
+              <circle cx="58" cy="48" r="24" fill="#e0f2fe" />
+              <circle cx="284" cy="152" r="30" fill="#fef3c7" fill-opacity="0.85" />
+              <path d="M26 164H314" stroke="#7dd3fc" stroke-opacity="0.55" stroke-dasharray="4 4" />
+              <path d="M48 142H292" stroke="#7dd3fc" stroke-opacity="0.35" stroke-dasharray="4 4" />
+              <path d="M170 32L228 64L170 96L112 64L170 32Z" fill="url(#goldTop)" />
+              <path d="M112 64L170 96V158L112 126V64Z" fill="url(#skyLeft)" />
+              <path d="M228 64L170 96V158L228 126V64Z" fill="url(#skyRight)" />
+              <circle cx="170" cy="64" r="6" fill="#faf9f6" fill-opacity="0.85" />
+              <rect x="24" y="94" width="74" height="42" rx="12" fill="#faf9f6" stroke="#bae6fd" stroke-width="1.5" />
+              <path d="M36 121L48 110L60 117L74 103L86 109" stroke="#0284c7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+              <rect x="242" y="34" width="74" height="42" rx="12" fill="#faf9f6" stroke="#fde68a" stroke-width="1.5" />
+              <circle cx="260" cy="55" r="8" fill="#fbbf24" />
+              <path d="M274 50H304M274 60H295" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="charts-grid">
+          <article class="surface-card chart-card">
+            <div class="card-header">
+              <div>
+                <h4 data-i18n="chartValTitle">Portfolio Value Trajectory</h4>
+                <p class="card-subtitle" data-i18n="chartValSub">Acquisition basis vs. depreciated carrying value</p>
+              </div>
+              <div class="segmented-control" role="group" aria-label="Chart range">
+                <button class="seg-btn active" data-range="6m" type="button">6M</button>
+                <button class="seg-btn" data-range="1y" type="button">1Y</button>
+                <button class="seg-btn" data-range="5y" type="button">5Y</button>
+              </div>
+            </div>
+            <div id="valuationChartWrap" class="chart-canvas-wrap"></div>
+          </article>
+
+          <article class="surface-card chart-card">
+            <div class="card-header">
+              <div>
+                <h4 data-i18n="chartDonutTitle">Category Allocation</h4>
+                <p class="card-subtitle" data-i18n="chartDonutSub">Capital share across trading operations</p>
+              </div>
+              <span class="pill-tag">Live Mix</span>
+            </div>
+            <div id="categoryDonutWrap" class="donut-layout"></div>
+          </article>
+        </div>
+
+        <div class="split-grid">
+          <article class="surface-card">
+            <div class="card-header">
+              <div>
+                <h4 data-i18n="recentTitle">Recently Registered Assets</h4>
+                <p class="card-subtitle" data-i18n="recentSub">Latest asset movements in GOLD AND RUPA TRADING</p>
+              </div>
+              <button class="link-btn" data-jump="inventory" type="button">View All &rarr;</button>
+            </div>
+            <div id="recentAssetsList" class="compact-list"></div>
+          </article>
+
+          <article class="surface-card">
+            <div class="card-header">
+              <div>
+                <h4 data-i18n="maintQueueTitle">Priority Service Queue</h4>
+                <p class="card-subtitle" data-i18n="maintQueueSub">Calibration, vault checks &amp; fleet maintenance</p>
+              </div>
+              <button class="link-btn" data-jump="maintenance" type="button">Open Log &rarr;</button>
+            </div>
+            <div id="priorityMaintList" class="compact-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- VIEW 2: ASSET REGISTRY -->
+      <section id="view-inventory" class="view-section" aria-label="Asset Registry">
+        <div class="surface-card filter-bar">
+          <div class="filter-group">
+            <label for="filterCategory">Category</label>
+            <select id="filterCategory">
+              <option value="all">All Categories</option>
+              <option value="Trading IT & Terminals">Trading IT &amp; Terminals</option>
+              <option value="Vault & Security Systems">Vault &amp; Security Systems</option>
+              <option value="Warehouse & Weighing">Warehouse &amp; Weighing</option>
+              <option value="Logistics & Fleet">Logistics &amp; Fleet</option>
+              <option value="Showroom & Fixtures">Showroom &amp; Fixtures</option>
+              <option value="Office Equipment">Office Equipment</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filterStatus">Status</label>
+            <select id="filterStatus">
+              <option value="all">All Statuses</option>
+              <option value="Active">Active</option>
+              <option value="In Maintenance">In Maintenance</option>
+              <option value="Reserved">Reserved</option>
+              <option value="Retired">Retired</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="sortAssets">Sort By</label>
+            <select id="sortAssets">
+              <option value="newest">Newest First</option>
+              <option value="value-desc">Highest Value</option>
+              <option value="value-asc">Lowest Value</option>
+              <option value="name-asc">Name (A–Z)</option>
+            </select>
+          </div>
+          <div class="view-toggle" role="group" aria-label="Layout mode">
+            <button id="btnModeTable" class="toggle-btn active" type="button">Table</button>
+            <button id="btnModeCards" class="toggle-btn" type="button">Cards</button>
+          </div>
+        </div>
+        <div id="inventoryContainer" class="surface-card inventory-surface"></div>
+      </section>
+
+      <!-- VIEW 3: MAINTENANCE -->
+      <section id="view-maintenance" class="view-section" aria-label="Maintenance and Care">
+        <div class="section-actions-bar">
+          <div>
+            <h3>Service Schedule &amp; Work Orders</h3>
+            <p class="card-subtitle">Track preventive inspections, XRF calibration, and vendor costs</p>
+          </div>
+          <button id="btnAddMaint" class="btn-pill btn-pill-primary" type="button">+ New Work Order</button>
+        </div>
+        <div class="kpi-grid kpi-grid-3" id="maintKpiGrid"></div>
+        <div class="surface-card">
+          <div id="maintTableWrap"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: VALUATION & ANALYTICS -->
+      <section id="view-valuation" class="view-section" aria-label="Valuation and Depreciation">
+        <div class="surface-card valuation-controls">
+          <div>
+            <h3>Depreciation &amp; Net Book Value Engine</h3>
+            <p class="card-subtitle">Compare Straight-Line vs. Double-Declining Balance across GOLD AND RUPA TRADING</p>
+          </div>
+          <div class="filter-group inline-group">
+            <label for="depMethod">Model</label>
+            <select id="depMethod">
+              <option value="straight">Straight-Line (SL)</option>
+              <option value="declining">Double-Declining (DDB)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <article class="surface-card chart-card">
+            <div class="card-header">
+              <div>
+                <h4>5-Year Book Value Forecast</h4>
+                <p class="card-subtitle">Projected carrying value</p>
+              </div>
+              <span class="pill-tag" id="depMethodBadge">Straight-Line</span>
+            </div>
+            <div id="forecastChartWrap" class="chart-canvas-wrap"></div>
+          </article>
+
+          <article class="surface-card chart-card">
+            <div class="card-header">
+              <div>
+                <h4>Location Capital Distribution</h4>
+                <p class="card-subtitle">Value concentrated by branch &amp; vault</p>
+              </div>
+              <span class="pill-tag">Sites</span>
+            </div>
+            <div id="locationBarsWrap" class="bars-wrap"></div>
+          </article>
+        </div>
+
+        <div class="surface-card">
+          <div class="card-header">
+            <div>
+              <h4>Asset-by-Asset Depreciation Schedule</h4>
+              <p class="card-subtitle">10% salvage value floor applied automatically</p>
+            </div>
+          </div>
+          <div id="depTableWrap"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: ADD / EDIT ASSET -->
+  <div id="assetModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="assetModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="assetModalTitle">Register New Asset</h3>
+        <button class="icon-btn" data-close="assetModal" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="assetForm">
+        <input type="hidden" id="assetEditId" />
+        <div class="form-grid">
+          <div class="field"><label for="assetName">Asset Name *</label><input id="assetName" required placeholder="e.g. XRF Bullion Analyzer" /></div>
+          <div class="field"><label for="assetTag">Asset Tag *</label><input id="assetTag" required placeholder="GRT-AST-1007" /></div>
+          <div class="field">
+            <label for="assetCategory">Category *</label>
+            <select id="assetCategory" required>
+              <option value="Trading IT & Terminals">Trading IT &amp; Terminals</option>
+              <option value="Vault & Security Systems">Vault &amp; Security Systems</option>
+              <option value="Warehouse & Weighing">Warehouse &amp; Weighing</option>
+              <option value="Logistics & Fleet">Logistics &amp; Fleet</option>
+              <option value="Showroom & Fixtures">Showroom &amp; Fixtures</option>
+              <option value="Office Equipment">Office Equipment</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="assetStatus">Status *</label>
+            <select id="assetStatus" required>
+              <option value="Active">Active</option>
+              <option value="In Maintenance">In Maintenance</option>
+              <option value="Reserved">Reserved</option>
+              <option value="Retired">Retired</option>
+            </select>
+          </div>
+          <div class="field"><label for="assetCost">Purchase Value ($) *</label><input id="assetCost" type="number" min="0" step="0.01" required /></div>
+          <div class="field"><label for="assetDate">Purchase Date *</label><input id="assetDate" type="date" required /></div>
+          <div class="field"><label for="assetLife">Useful Life (Years) *</label><input id="assetLife" type="number" min="1" max="50" value="5" required /></div>
+          <div class="field"><label for="assetLocation">Location / Branch *</label><input id="assetLocation" required placeholder="e.g. Main Bullion Vault" /></div>
+          <div class="field field-full"><label for="assetCustodian">Assigned Custodian *</label><input id="assetCustodian" required placeholder="e.g. Rupa Rahman" /></div>
+          <div class="field field-full"><label for="assetNotes">Serial Number / Notes</label><textarea id="assetNotes" rows="2" placeholder="Model, serial #, or warranty details..."></textarea></div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-pill btn-pill-outline" data-close="assetModal" type="button">Cancel</button>
+          <button class="btn-pill btn-pill-primary" type="submit">Save Asset</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ASSET DETAIL & SMART TAG -->
+  <div id="detailModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="detailModalTitle">Asset Dossier &amp; Smart Tag</h3>
+        <button class="icon-btn" data-close="detailModal" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="detailModalBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: MAINTENANCE -->
+  <div id="maintModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="maintModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="maintModalTitle">Log Service Work Order</h3>
+        <button class="icon-btn" data-close="maintModal" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="maintForm">
+        <div class="form-grid">
+          <div class="field field-full"><label for="maintAssetSelect">Asset *</label><select id="maintAssetSelect" required></select></div>
+          <div class="field">
+            <label for="maintType">Service Type *</label>
+            <select id="maintType" required>
+              <option value="Preventive Inspection">Preventive Inspection</option>
+              <option value="Calibration & Assay Check">Calibration &amp; Assay Check</option>
+              <option value="Hardware Repair">Hardware Repair</option>
+              <option value="Security Audit">Security Audit</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="maintStatus">Status *</label>
+            <select id="maintStatus" required>
+              <option value="Scheduled">Scheduled</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+          <div class="field"><label for="maintDate">Scheduled Date *</label><input id="maintDate" type="date" required /></div>
+          <div class="field"><label for="maintCost">Estimated Cost ($)</label><input id="maintCost" type="number" min="0" step="0.01" value="0" /></div>
+          <div class="field field-full"><label for="maintNotes">Work Summary *</label><textarea id="maintNotes" rows="2" required></textarea></div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-pill btn-pill-outline" data-close="maintModal" type="button">Cancel</button>
+          <button class="btn-pill btn-pill-primary" type="submit">Create Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BACKUP -->
+  <div id="backupModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="backupModalTitle">Vault Backup &amp; Restore</h3>
+        <button class="icon-btn" data-close="backupModal" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <p>Download a complete JSON snapshot of your <strong>GOLD AND RUPA TRADING</strong> asset registry and maintenance history, or restore from a saved file.</p>
+      <div class="action-row">
+        <button id="btnDownloadJson" class="btn-pill btn-pill-primary" type="button">Download JSON Backup</button>
+        <label class="btn-pill btn-pill-outline file-upload-btn">Restore JSON<input id="inputRestoreJson" type="file" accept=".json,application/json" hidden /></label>
+        <button id="btnResetDemo" class="btn-pill btn-pill-danger" type="button">Reset Sample Data</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
