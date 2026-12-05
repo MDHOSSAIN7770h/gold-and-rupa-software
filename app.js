@@ -39,8 +39,8 @@ const LANG_KEY = "gold_and_rupa_lang_v1";
 const I18N = {
   en: {
     authHeading: "Cloud Asset Portal",
-    authSub: "Authorized staff & admin login only",
-    tabSignIn: "Staff / Admin Login",
+    authSub: "Authorized investor & admin login only",
+    tabSignIn: "INVESTOR LOGIN",
     tabFirstAdmin: "First-Time Admin Setup",
     lblEmail: "Email Address",
     lblPassword: "Password",
@@ -87,8 +87,8 @@ const I18N = {
   },
   bn: {
     authHeading: "ক্লাউড অ্যাসেট পোর্টাল",
-    authSub: "শুধুমাত্র অনুমোদিত স্টাফ ও অ্যাডমিন লগইন",
-    tabSignIn: "স্টাফ / অ্যাডমিন লগইন",
+    authSub: "শুধুমাত্র অনুমোদিত ইনভেস্টর ও অ্যাডমিন লগইন",
+    tabSignIn: "ইনভেস্টর লগইন",
     tabFirstAdmin: "প্রথমবার অ্যাডমিন সেটআপ",
     lblEmail: "ইমেইল ঠিকানা",
     lblPassword: "পাসওয়ার্ড",
