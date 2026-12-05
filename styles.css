@@ -521,7 +521,7 @@ tr:hover td { background: var(--sky-50); }
 }
 
 /* AUTHENTICATION GATE & ADMIN PANEL ADDITIONS */
-.app-shell[hidden], .auth-gate[hidden] { display: none !important; }
+[hidden], .app-shell[hidden], .auth-gate[hidden], .auth-form[hidden] { display: none !important; }
 
 .auth-gate {
   min-height: 100vh;
