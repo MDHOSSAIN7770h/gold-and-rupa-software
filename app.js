@@ -1,10 +1,56 @@
-const STORAGE_KEY = "gold_and_rupa_trading_software_v2";
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  writeBatch,
+  serverTimestamp,
+  increment
+} from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  projectId: "gold-rupa-trading-assets",
+  appId: "1:1087275710079:web:14a733d53eb8a34b41714a",
+  storageBucket: "gold-rupa-trading-assets.firebasestorage.app",
+  apiKey: "AIzaSyAw3e4ypoECF_cyu7elOCh5TVKdlah7SVo",
+  authDomain: "gold-rupa-trading-assets.firebaseapp.com",
+  messagingSenderId: "1087275710079"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const PRIMARY_ADMIN_EMAIL = "mrahaman27@gmail.com";
 const LANG_KEY = "gold_and_rupa_lang_v1";
 
 const I18N = {
   en: {
+    authHeading: "Cloud Asset Portal",
+    authSub: "Authorized staff & admin login only",
+    tabSignIn: "Staff / Admin Login",
+    tabFirstAdmin: "First-Time Admin Setup",
+    lblEmail: "Email Address",
+    lblPassword: "Password",
+    lblFullName: "Admin Name",
+    lblChoosePass: "Choose Password (min 6 chars)",
+    btnSignIn: "Sign In to Cloud Vault",
+    btnActivateAdmin: "Activate Primary Admin",
+    bootstrapHint: "Primary Admin one-time setup for mrahaman27@gmail.com. Enter your name and choose a password (min 6 characters).",
     brandEyebrow: "TRADING ENTERPRISE",
-    brandSub: "Asset Command Suite",
+    brandSub: "Cloud Asset Suite",
     btnRegister: "Register New Asset",
     btnNewShort: "New Asset",
     grpWorkspace: "WORKSPACE",
@@ -13,13 +59,15 @@ const I18N = {
     navRegistry: "Asset Registry",
     navMaint: "Maintenance & Care",
     navValuation: "Valuation & Analytics",
+    navAdmin: "Admin Panel",
     actTicket: "Log Service Ticket",
     actCsv: "Export CSV Report",
-    actBackup: "Backup / Restore",
-    vaultSynced: "Trading Vault Synced",
-    heroBadge: "GOLD AND RUPA TRADING • PORTFOLIO COMMAND",
+    actBackup: "Cloud Backup JSON",
+    btnSignOut: "Sign Out",
+    vaultSynced: "Cloud Live Synced",
+    heroBadge: "GOLD AND RUPA TRADING • LIVE CLOUD SYNC",
     heroTitle: "Precision Asset Control Across Trading Floors, Vaults & Fleet",
-    heroDesc: "Track bullion security systems, XRF assay analyzers, trading terminals, and armored dispatch vehicles inside an off-white & sky-blue workspace built for all devices.",
+    heroDesc: "Updates made on PC sync instantaneously to every authorized mobile and browser via Cloud Firestore.",
     heroBtnBrowse: "Browse All Assets",
     heroBtnVal: "Depreciation Engine",
     chartValTitle: "Portfolio Value Trajectory",
@@ -29,11 +77,27 @@ const I18N = {
     recentTitle: "Recently Registered Assets",
     recentSub: "Latest asset movements in GOLD AND RUPA TRADING",
     maintQueueTitle: "Priority Service Queue",
-    maintQueueSub: "Calibration, vault checks & fleet maintenance"
+    maintQueueSub: "Calibration, vault checks & fleet maintenance",
+    adminAddTitle: "Add Authorized User",
+    adminAddSub: "Create Email/Password login without leaving Admin session",
+    adminToolsTitle: "All User Report & Cloud Tools",
+    adminUsersTitle: "User Directory & Per-User Summary",
+    adminReportTitle: "All User Activity Report (Live Audit Log)"
   },
   bn: {
+    authHeading: "ক্লাউড অ্যাসেট পোর্টাল",
+    authSub: "শুধুমাত্র অনুমোদিত স্টাফ ও অ্যাডমিন লগইন",
+    tabSignIn: "স্টাফ / অ্যাডমিন লগইন",
+    tabFirstAdmin: "প্রথমবার অ্যাডমিন সেটআপ",
+    lblEmail: "ইমেইল ঠিকানা",
+    lblPassword: "পাসওয়ার্ড",
+    lblFullName: "অ্যাডমিনের নাম",
+    lblChoosePass: "পাসওয়ার্ড দিন (কমপক্ষে ৬ অক্ষর)",
+    btnSignIn: "ক্লাউড ভল্টে লগইন করুন",
+    btnActivateAdmin: "প্রাইমারি অ্যাডমিন চালু করুন",
+    bootstrapHint: "প্রথমবার mrahaman27@gmail.com অ্যাকাউন্টের জন্য অ্যাডমিন পাসওয়ার্ড সেট করুন (কমপক্ষে ৬ অক্ষর)।",
     brandEyebrow: "ট্রেডিং এন্টারপ্রাইজ",
-    brandSub: "সম্পদ ব্যবস্থাপনা সফটওয়্যার",
+    brandSub: "ক্লাউড সম্পদ সফটওয়্যার",
     btnRegister: "নতুন সম্পদ যোগ",
     btnNewShort: "নতুন সম্পদ",
     grpWorkspace: "ওয়ার্কস্পেস",
@@ -42,13 +106,15 @@ const I18N = {
     navRegistry: "সম্পদ তালিকা",
     navMaint: "মেইনটেন্যান্স ও সার্ভিস",
     navValuation: "মূল্যায়ন ও অবচয়",
+    navAdmin: "অ্যাডমিন প্যানেল",
     actTicket: "সার্ভিস টিকেট খুলুন",
     actCsv: "CSV রিপোর্ট ডাউনলোড",
-    actBackup: "ব্যাকআপ / রিস্টোর",
-    vaultSynced: "ট্রেডিং ভল্ট সিঙ্কড",
-    heroBadge: "GOLD AND RUPA TRADING • অ্যাসেট কমান্ড",
-    heroTitle: "ট্রেডিং ফ্লোর, ভল্ট ও ফ্লিটের সকল সম্পদের স্মার্ট নিয়ন্ত্রণ",
-    heroDesc: "বুলিয়ন সিকিউরিটি সিস্টেম, XRF অ্যাসেই মেশিন, ট্রেডিং টার্মিনাল ও ডেলিভারি ভ্যানের হিসাব রাখুন অফ-হোয়াইট এবং স্কাই-ব্লু প্রো ইন্টারফেসে—যেকোনো ডিভাইস থেকে।",
+    actBackup: "ক্লাউড ব্যাকআপ JSON",
+    btnSignOut: "সাইন আউট",
+    vaultSynced: "ক্লাউড লাইভ সিঙ্কড",
+    heroBadge: "GOLD AND RUPA TRADING • লাইভ ক্লাউড সিঙ্ক",
+    heroTitle: "ট্রেডিং ফ্লোর, ভল্ট ও ফ্লিটের সকল সম্পদের রিয়েল-টাইম নিয়ন্ত্রণ",
+    heroDesc: "পিসিতে যেকোনো আপডেট করলে সাথে সাথে অনুমোদিত সবার মোবাইল ও ব্রাউজারে রিয়েল-টাইম আপডেট হয়ে যাবে।",
     heroBtnBrowse: "সব সম্পদ দেখুন",
     heroBtnVal: "অবচয় ক্যালকুলেটর",
     chartValTitle: "পোর্টফোলিও মূল্য গ্রাফ",
@@ -58,47 +124,56 @@ const I18N = {
     recentTitle: "সাম্প্রতিক যুক্ত সম্পদ",
     recentSub: "GOLD AND RUPA TRADING-এর সর্বশেষ তথ্য",
     maintQueueTitle: "অগ্রাধিকার সার্ভিস তালিকা",
-    maintQueueSub: "ক্যালিব্রেশন, ভল্ট ও ফ্লিট মেইনটেন্যান্স"
+    maintQueueSub: "ক্যালিব্রেশন, ভল্ট ও ফ্লিট মেইনটেন্যান্স",
+    adminAddTitle: "নতুন ইউজার যোগ করুন",
+    adminAddSub: "অ্যাডমিন সেশন থেকে নতুন ইমেইল/পাসওয়ার্ড অ্যাকাউন্ট তৈরি করুন",
+    adminToolsTitle: "সব ইউজার রিপোর্ট ও ক্লাউড টুলস",
+    adminUsersTitle: "ইউজার তালিকা ও সারসংক্ষেপ",
+    adminReportTitle: "সকল ইউজারের অ্যাক্টিভিটি রিপোর্ট (লাইভ অডিট লগ)"
   }
 };
 
-const DEFAULT_DATA = {
-  assets: [
-    { id: "a1", tag: "GRT-AST-1001", name: "XRF Precious Metal Analyzer", category: "Warehouse & Weighing", status: "Active", cost: 24500, date: "2024-04-12", life: 8, location: "Assay Lab - Vault Wing", custodian: "Rupa Rahman", notes: "Gold & Silver purity spectrometer" },
-    { id: "a2", tag: "GRT-AST-1002", name: "Biometric High-Security Vault Door", category: "Vault & Security Systems", status: "Active", cost: 38000, date: "2024-01-20", life: 15, location: "Main Bullion Vault", custodian: "Tariq Hasan", notes: "Dual-key + biometric vault access" },
-    { id: "a3", tag: "GRT-AST-1003", name: "Multi-Screen Trading Desk Terminals (x8)", category: "Trading IT & Terminals", status: "Active", cost: 18600, date: "2025-02-05", life: 4, location: "Headquarters Trading Floor", custodian: "Nadia Karim", notes: "Live bullion ticker workstations" },
-    { id: "a4", tag: "GRT-AST-1004", name: "Armored Dispatch Van #02", category: "Logistics & Fleet", status: "In Maintenance", cost: 46000, date: "2023-07-18", life: 7, location: "Secure Fleet Bay", custodian: "Kamal Uddin", notes: "GPS-tracked bullion transport" },
-    { id: "a5", tag: "GRT-AST-1005", name: "Tempered Glass Display Counters (x10)", category: "Showroom & Fixtures", status: "Active", cost: 11200, date: "2024-09-10", life: 8, location: "Flagship Showroom", custodian: "Rupa Rahman", notes: "LED-lit reinforced showroom cases" },
-    { id: "a6", tag: "GRT-AST-1006", name: "Precision Micro-Carat Balance Scale", category: "Warehouse & Weighing", status: "Reserved", cost: 5400, date: "2025-01-14", life: 6, location: "Branch Counter B", custodian: "Sadia Afrin", notes: "0.001g certified carat weighing" }
-  ],
-  maintenance: [
-    { id: "m1", assetId: "a4", type: "Hardware Repair", status: "In Progress", date: "2026-12-06", cost: 780, notes: "Armored door latch & suspension check" },
-    { id: "m2", assetId: "a1", type: "Calibration & Assay Check", status: "Scheduled", date: "2026-12-14", cost: 450, notes: "Annual XRF purity calibration certificate" },
-    { id: "m3", assetId: "a2", type: "Security Audit", status: "Completed", date: "2026-11-22", cost: 320, notes: "Biometric firmware & lock relay check" }
-  ]
-};
+const SAMPLE_ASSETS = [
+  { id: "a1", tag: "GRT-AST-1001", name: "XRF Precious Metal Analyzer", category: "Warehouse & Weighing", status: "Active", cost: 24500, date: "2024-04-12", life: 8, location: "Assay Lab - Vault Wing", custodian: "Rupa Rahman", notes: "Gold & Silver purity spectrometer" },
+  { id: "a2", tag: "GRT-AST-1002", name: "Biometric High-Security Vault Door", category: "Vault & Security Systems", status: "Active", cost: 38000, date: "2024-01-20", life: 15, location: "Main Bullion Vault", custodian: "Tariq Hasan", notes: "Dual-key + biometric vault access" },
+  { id: "a3", tag: "GRT-AST-1003", name: "Multi-Screen Trading Desk Terminals (x8)", category: "Trading IT & Terminals", status: "Active", cost: 18600, date: "2025-02-05", life: 4, location: "Headquarters Trading Floor", custodian: "Nadia Karim", notes: "Live bullion ticker workstations" },
+  { id: "a4", tag: "GRT-AST-1004", name: "Armored Dispatch Van #02", category: "Logistics & Fleet", status: "In Maintenance", cost: 46000, date: "2023-07-18", life: 7, location: "Secure Fleet Bay", custodian: "Kamal Uddin", notes: "GPS-tracked bullion transport" },
+  { id: "a5", tag: "GRT-AST-1005", name: "Tempered Glass Display Counters (x10)", category: "Showroom & Fixtures", status: "Active", cost: 11200, date: "2024-09-10", life: 8, location: "Flagship Showroom", custodian: "Rupa Rahman", notes: "LED-lit reinforced showroom cases" },
+  { id: "a6", tag: "GRT-AST-1006", name: "Precision Micro-Carat Balance Scale", category: "Warehouse & Weighing", status: "Reserved", cost: 5400, date: "2025-01-14", life: 6, location: "Branch Counter B", custodian: "Sadia Afrin", notes: "0.001g certified carat weighing" }
+];
 
-let state = loadState();
+const SAMPLE_MAINT = [
+  { id: "m1", assetId: "a4", type: "Hardware Repair", status: "In Progress", date: "2026-12-06", cost: 780, notes: "Armored door latch & suspension check" },
+  { id: "m2", assetId: "a1", type: "Calibration & Assay Check", status: "Scheduled", date: "2026-12-14", cost: 450, notes: "Annual XRF purity calibration certificate" },
+  { id: "m3", assetId: "a2", type: "Security Audit", status: "Completed", date: "2026-11-22", cost: 320, notes: "Biometric firmware & lock relay check" }
+];
+
+let state = { assets: [], maintenance: [], users: [], activityLogs: [] };
 let currentLang = localStorage.getItem(LANG_KEY) || "en";
 let currentView = "dashboard";
 let chartRange = "6m";
 let inventoryMode = window.innerWidth < 680 ? "cards" : "table";
 
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : structuredClone(DEFAULT_DATA);
-  } catch {
-    return structuredClone(DEFAULT_DATA);
-  }
-}
+let currentAuthUser = null;
+let currentProfile = null;
+let bootstrapInProgress = false;
+let loginLoggedForUid = null;
+let unsubscribers = [];
 
-function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+function clearSubscriptions() {
+  unsubscribers.forEach(fn => { try { fn(); } catch {} });
+  unsubscribers = [];
 }
 
 function fmtMoney(n) {
   return "$" + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+}
+
+function fmtTime(val) {
+  if (!val) return "—";
+  const d = typeof val.toDate === "function" ? val.toDate() : new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val);
+  return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 function esc(str) {
@@ -111,7 +186,7 @@ function calcBookValue(asset, method = "straight", extraYears = 0) {
   const cost = Number(asset.cost) || 0;
   const salvage = cost * 0.1;
   const life = Math.max(1, Number(asset.life) || 5);
-  const years = Math.max(0, (Date.now() - new Date(asset.date).getTime()) / (365.25 * 86400000) + extraYears);
+  const years = Math.max(0, (Date.now() - new Date(asset.date || Date.now()).getTime()) / (365.25 * 86400000) + extraYears);
   if (method === "declining") {
     const rate = 2 / life;
     return Math.max(salvage, cost * Math.pow(1 - rate, Math.min(years, life)));
@@ -125,7 +200,7 @@ function toast(msg) {
   el.className = "toast";
   el.textContent = msg;
   document.getElementById("toastContainer").appendChild(el);
-  setTimeout(() => el.remove(), 2800);
+  setTimeout(() => el.remove(), 3000);
 }
 
 function statusClass(s) {
@@ -146,12 +221,17 @@ function applyLanguage() {
     dashboard: dict.navOverview,
     inventory: dict.navRegistry,
     maintenance: dict.navMaint,
-    valuation: dict.navValuation
+    valuation: dict.navValuation,
+    admin: dict.navAdmin
   };
   document.getElementById("pageHeading").textContent = viewTitles[currentView] || dict.navOverview;
 }
 
 function switchView(view) {
+  if (view === "admin" && currentProfile?.role !== "admin") {
+    toast("Admin access required");
+    return;
+  }
   currentView = view;
   document.querySelectorAll(".view-section").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
@@ -160,6 +240,251 @@ function switchView(view) {
   renderAll();
 }
 
+async function logActivity(action, entityType, entityId, details) {
+  if (!currentAuthUser || !currentProfile) return;
+  const id = "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+  await setDoc(doc(db, "activityLogs", id), {
+    id,
+    actorUid: currentAuthUser.uid,
+    actorEmail: currentProfile.email,
+    actorName: currentProfile.displayName,
+    actorRole: currentProfile.role,
+    action: String(action).slice(0, 120),
+    entityType: String(entityType).slice(0, 80),
+    entityId: String(entityId).slice(0, 128),
+    details: String(details).slice(0, 1000),
+    createdAt: serverTimestamp()
+  });
+}
+
+async function seedStarterData() {
+  const batch = writeBatch(db);
+  for (const a of SAMPLE_ASSETS) {
+    batch.set(doc(db, "assets", a.id), {
+      ...a,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdByUid: currentAuthUser.uid,
+      createdByName: currentProfile.displayName,
+      updatedByUid: currentAuthUser.uid,
+      updatedByName: currentProfile.displayName
+    });
+  }
+  for (const m of SAMPLE_MAINT) {
+    batch.set(doc(db, "maintenance", m.id), {
+      ...m,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdByUid: currentAuthUser.uid,
+      createdByName: currentProfile.displayName,
+      updatedByUid: currentAuthUser.uid,
+      updatedByName: currentProfile.displayName
+    });
+  }
+  await batch.commit();
+  await logActivity("SEED_SAMPLE", "assets", "batch", "Loaded starter GOLD AND RUPA TRADING portfolio");
+  toast("Sample trading assets loaded to cloud");
+}
+
+function startCloudSync(user, profile) {
+  clearSubscriptions();
+
+  const assetsRef = collection(db, "assets");
+  unsubscribers.push(onSnapshot(assetsRef, snap => {
+    state.assets = snap.docs.map(d => d.data()).sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
+    renderAll();
+  }, err => toast("Sync warning: " + err.message)));
+
+  const maintRef = collection(db, "maintenance");
+  unsubscribers.push(onSnapshot(maintRef, snap => {
+    state.maintenance = snap.docs.map(d => d.data()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    renderAll();
+  }, err => toast("Maint sync error: " + err.message)));
+
+  if (profile.role === "admin") {
+    document.getElementById("navAdminBtn").hidden = false;
+    unsubscribers.push(onSnapshot(collection(db, "users"), snap => {
+      state.users = snap.docs.map(d => d.data()).sort((a, b) => a.displayName.localeCompare(b.displayName));
+      renderAdminPanel();
+      document.getElementById("navCountUsers").textContent = state.users.length;
+    }));
+    unsubscribers.push(onSnapshot(collection(db, "activityLogs"), snap => {
+      state.activityLogs = snap.docs.map(d => d.data()).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      renderAdminPanel();
+    }));
+  } else {
+    document.getElementById("navAdminBtn").hidden = true;
+    state.users = [];
+    state.activityLogs = [];
+    if (currentView === "admin") switchView("dashboard");
+  }
+}
+
+function showGateError(elId, msg) {
+  const el = document.getElementById(elId);
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+function enterAppShell(user, profile) {
+  currentAuthUser = user;
+  currentProfile = profile;
+  document.getElementById("authGate").hidden = true;
+  document.getElementById("appShell").hidden = false;
+  document.getElementById("sidebarUserName").textContent = profile.displayName || profile.email;
+  const roleBadge = document.getElementById("sidebarUserRole");
+  roleBadge.textContent = profile.role.toUpperCase();
+  roleBadge.style.background = profile.role === "admin" ? "var(--gold-soft)" : "var(--sky-100)";
+  roleBadge.style.color = profile.role === "admin" ? "#92400e" : "var(--sky-700)";
+  applyLanguage();
+  startCloudSync(user, profile);
+}
+
+function exitToAuthGate(errorMsg = "") {
+  clearSubscriptions();
+  currentAuthUser = null;
+  currentProfile = null;
+  loginLoggedForUid = null;
+  state = { assets: [], maintenance: [], users: [], activityLogs: [] };
+  document.getElementById("appShell").hidden = true;
+  document.getElementById("authGate").hidden = false;
+  if (errorMsg) showGateError("loginError", errorMsg);
+}
+
+onAuthStateChanged(auth, async user => {
+  if (!user) {
+    if (!bootstrapInProgress) exitToAuthGate();
+    return;
+  }
+  if (bootstrapInProgress) return;
+
+  const userRef = doc(db, "users", user.uid);
+  const unsubSelf = onSnapshot(userRef, async snap => {
+    if (!snap.exists()) {
+      await signOut(auth);
+      exitToAuthGate("আপনার অ্যাকাউন্টটি অনুমোদিত নয় বা অ্যাডমিন দ্বারা মুছে ফেলা হয়েছে।");
+      return;
+    }
+    const profile = snap.data();
+    if (profile.status !== "active") {
+      await signOut(auth);
+      exitToAuthGate("আপনার অ্যাকাউন্টটি অ্যাডমিন দ্বারা নিষ্ক্রিয় (Disabled) করা হয়েছে।");
+      return;
+    }
+    const isFirstLoginEvent = loginLoggedForUid !== user.uid;
+    enterAppShell(user, profile);
+    if (isFirstLoginEvent) {
+      loginLoggedForUid = user.uid;
+      try {
+        await updateDoc(userRef, { lastLoginAt: serverTimestamp() });
+        await logActivity("LOGIN", "auth", user.uid, `Signed in (${profile.email})`);
+      } catch {}
+    }
+  }, async err => {
+    await signOut(auth);
+    exitToAuthGate("Permission error: " + err.message);
+  });
+  unsubscribers.push(unsubSelf);
+});
+
+// LOGIN & FIRST-TIME ADMIN BOOTSTRAP HANDLERS
+document.getElementById("tabLoginMode").addEventListener("click", () => {
+  document.getElementById("tabLoginMode").classList.add("active");
+  document.getElementById("tabBootstrapMode").classList.remove("active");
+  document.getElementById("loginForm").hidden = false;
+  document.getElementById("bootstrapForm").hidden = true;
+});
+
+document.getElementById("tabBootstrapMode").addEventListener("click", () => {
+  document.getElementById("tabBootstrapMode").classList.add("active");
+  document.getElementById("tabLoginMode").classList.remove("active");
+  document.getElementById("bootstrapForm").hidden = false;
+  document.getElementById("loginForm").hidden = true;
+});
+
+document.getElementById("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  document.getElementById("loginError").hidden = true;
+  const email = document.getElementById("loginEmail").value.trim();
+  const pass = document.getElementById("loginPassword").value;
+  const btn = document.getElementById("btnLoginSubmit");
+  btn.disabled = true;
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch (err) {
+    showGateError("loginError", "লগইন ব্যর্থ হয়েছে: ইমেইল বা পাসওয়ার্ড সঠিক নয়। (" + err.code + ")");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("bootstrapForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  document.getElementById("bootError").hidden = true;
+  const name = document.getElementById("bootName").value.trim() || "Primary Admin";
+  const email = document.getElementById("bootEmail").value.trim().toLowerCase();
+  const pass = document.getElementById("bootPassword").value;
+  if (email !== PRIMARY_ADMIN_EMAIL) {
+    showGateError("bootError", "Only " + PRIMARY_ADMIN_EMAIL + " can run primary admin bootstrap.");
+    return;
+  }
+  const btn = document.getElementById("btnBootSubmit");
+  btn.disabled = true;
+  bootstrapInProgress = true;
+  try {
+    let cred;
+    try {
+      cred = await createUserWithEmailAndPassword(auth, email, pass);
+    } catch (err) {
+      if (err.code === "auth/email-already-in-use") {
+        cred = await signInWithEmailAndPassword(auth, email, pass);
+      } else {
+        throw err;
+      }
+    }
+    const uid = cred.user.uid;
+    const initSnap = await getDoc(doc(db, "config", "initialized"));
+    if (!initSnap.exists()) {
+      const batch = writeBatch(db);
+      batch.set(doc(db, "users", uid), {
+        uid,
+        email: PRIMARY_ADMIN_EMAIL,
+        displayName: name.slice(0, 120),
+        role: "admin",
+        status: "active",
+        assetsCreated: 0,
+        assetsUpdated: 0,
+        ticketsLogged: 0,
+        lastLoginAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        createdBy: uid
+      });
+      batch.set(doc(db, "config", "initialized"), {
+        adminEmail: PRIMARY_ADMIN_EMAIL,
+        adminUid: uid,
+        initializedAt: serverTimestamp()
+      });
+      await batch.commit();
+      currentAuthUser = cred.user;
+      currentProfile = { uid, email: PRIMARY_ADMIN_EMAIL, displayName: name, role: "admin", status: "active" };
+      await seedStarterData();
+    }
+    bootstrapInProgress = false;
+    const userSnap = await getDoc(doc(db, "users", uid));
+    if (userSnap.exists() && userSnap.data().status === "active") {
+      enterAppShell(cred.user, userSnap.data());
+      toast("Primary Admin activated!");
+    }
+  } catch (err) {
+    bootstrapInProgress = false;
+    await signOut(auth).catch(() => {});
+    showGateError("bootError", "Setup error: " + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// RENDERING FUNCTIONS
 function renderAll() {
   document.getElementById("navCountAssets").textContent = state.assets.length;
   document.getElementById("navCountMaint").textContent = state.maintenance.filter(m => m.status !== "Completed").length;
@@ -167,10 +492,11 @@ function renderAll() {
   renderInventory();
   renderMaintenance();
   renderValuation();
+  if (currentProfile?.role === "admin") renderAdminPanel();
 }
 
 function renderDashboard() {
-  const totalCost = state.assets.reduce((s, a) => s + Number(a.cost), 0);
+  const totalCost = state.assets.reduce((s, a) => s + Number(a.cost || 0), 0);
   const totalBook = state.assets.reduce((s, a) => s + calcBookValue(a), 0);
   const activeCount = state.assets.filter(a => a.status === "Active").length;
   const openTickets = state.maintenance.filter(m => m.status !== "Completed").length;
@@ -179,7 +505,7 @@ function renderDashboard() {
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Total Acquisition</span><span class="pill-tag">Cost</span></div>
       <div class="kpi-value">${fmtMoney(totalCost)}</div>
-      <div class="kpi-foot">${state.assets.length} registered trading assets</div>
+      <div class="kpi-foot">${state.assets.length} cloud-synced assets</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Net Book Value</span><span class="pill-tag">Book</span></div>
@@ -198,7 +524,6 @@ function renderDashboard() {
     </div>
   `;
 
-  // Interactive SVG Portfolio Valuation Trajectory
   const factorsByRange = {
     "6m": { labels: ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], mult: [0.80, 0.84, 0.88, 0.92, 0.96, 1.0] },
     "1y": { labels: ["Q1", "Q2", "Q3", "Q4", "Now", "Proj"], mult: [0.65, 0.74, 0.83, 0.92, 1.0, 1.04] },
@@ -246,7 +571,7 @@ function renderDashboard() {
   `;
 
   document.querySelectorAll("#valuationChartWrap .chart-pt").forEach(pt => {
-    pt.addEventListener("mouseenter", e => {
+    pt.addEventListener("mouseenter", () => {
       const tip = document.getElementById("valTooltip");
       tip.textContent = pt.dataset.tip;
       tip.style.opacity = "1";
@@ -259,10 +584,9 @@ function renderDashboard() {
     });
   });
 
-  // Category Donut Chart
   const palette = ["#0284c7", "#f59e0b", "#059669", "#38bdf8", "#6366f1", "#ec4899"];
   const byCat = {};
-  state.assets.forEach(a => byCat[a.category] = (byCat[a.category] || 0) + Number(a.cost));
+  state.assets.forEach(a => byCat[a.category] = (byCat[a.category] || 0) + Number(a.cost || 0));
   const entries = Object.entries(byCat);
   const sum = entries.reduce((s, [, v]) => s + v, 0) || 1;
   let offset = 0;
@@ -285,7 +609,7 @@ function renderDashboard() {
         <div class="legend-row">
           <span style="display:flex;align-items:center;gap:8px;"><span class="legend-swatch" style="background:${palette[idx % palette.length]}"></span>${esc(cat)}</span>
           <strong>${Math.round((val / sum) * 100)}%</strong>
-        </div>`).join("")}
+        </div>`).join("") || "<span style='color:#64748b'>No data yet</span>"}
     </div>
   `;
 
@@ -298,7 +622,7 @@ function renderDashboard() {
   document.getElementById("priorityMaintList").innerHTML = state.maintenance.slice(0, 4).map(m => {
     const asset = state.assets.find(a => a.id === m.assetId);
     return `<div class="compact-item">
-      <div><strong>${esc(asset ? asset.name : "Unknown Asset")}</strong><div style="font-size:12px;color:#64748b;">${esc(m.type)} &bull; ${esc(m.date)}</div></div>
+      <div><strong>${esc(asset ? asset.name : "Asset")}</strong><div style="font-size:12px;color:#64748b;">${esc(m.type)} &bull; ${esc(m.date)}</div></div>
       <span class="status-chip ${m.status === "Completed" ? "st-active" : "st-maint"}">${esc(m.status)}</span>
     </div>`;
   }).join("") || "<p>No pending maintenance.</p>";
@@ -345,9 +669,9 @@ function renderInventory() {
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
           <strong>${fmtMoney(a.cost)}</strong>
           <div class="action-row">
-            <button class="mini-btn" onclick="openDetail('${a.id}')">Tag</button>
-            <button class="mini-btn" onclick="openEdit('${a.id}')">Edit</button>
-            <button class="mini-btn" onclick="deleteAsset('${a.id}')">Del</button>
+            <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
+            <button class="mini-btn" onclick="openEdit('${esc(a.id)}')">Edit</button>
+            <button class="mini-btn" onclick="deleteAsset('${esc(a.id)}')">Del</button>
           </div>
         </div>
       </div>`).join("")}</div>`;
@@ -363,9 +687,9 @@ function renderInventory() {
         <td>${esc(a.custodian)}</td>
         <td><strong>${fmtMoney(a.cost)}</strong></td>
         <td><div class="action-row">
-          <button class="mini-btn" onclick="openDetail('${a.id}')">Tag</button>
-          <button class="mini-btn" onclick="openEdit('${a.id}')">Edit</button>
-          <button class="mini-btn" onclick="deleteAsset('${a.id}')">Del</button>
+          <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
+          <button class="mini-btn" onclick="openEdit('${esc(a.id)}')">Edit</button>
+          <button class="mini-btn" onclick="deleteAsset('${esc(a.id)}')">Del</button>
         </div></td>
       </tr>`).join("")}</tbody></table></div>`;
   }
@@ -391,7 +715,7 @@ function renderMaintenance() {
         <td>${esc(m.type)}</td><td>${esc(m.date)}</td><td>${fmtMoney(m.cost)}</td>
         <td><span class="status-chip ${m.status === "Completed" ? "st-active" : "st-maint"}">${esc(m.status)}</span></td>
         <td>${esc(m.notes)}</td>
-        <td><button class="mini-btn" onclick="toggleMaintDone('${m.id}')">${m.status === "Completed" ? "Reopen" : "Complete"}</button></td>
+        <td><button class="mini-btn" onclick="toggleMaintDone('${esc(m.id)}')">${m.status === "Completed" ? "Reopen" : "Complete"}</button></td>
       </tr>`;
     }).join("")}</tbody></table></div>`;
 }
@@ -400,7 +724,6 @@ function renderValuation() {
   const method = document.getElementById("depMethod").value;
   document.getElementById("depMethodBadge").textContent = method === "straight" ? "Straight-Line" : "Double-Declining";
 
-  // 5-Year Forecast Bar SVG
   const years = [0, 1, 2, 3, 4];
   const totals = years.map(y => state.assets.reduce((s, a) => s + calcBookValue(a, method, y), 0));
   const maxVal = Math.max(1, ...totals);
@@ -419,9 +742,8 @@ function renderValuation() {
     </svg>
   `;
 
-  // Location Capital Distribution Bars
   const byLoc = {};
-  state.assets.forEach(a => byLoc[a.location] = (byLoc[a.location] || 0) + Number(a.cost));
+  state.assets.forEach(a => byLoc[a.location || "Unassigned"] = (byLoc[a.location || "Unassigned"] || 0) + Number(a.cost || 0));
   const locEntries = Object.entries(byLoc).sort((a, b) => b[1] - a[1]);
   const topLoc = Math.max(1, ...locEntries.map(([, v]) => v));
   document.getElementById("locationBarsWrap").innerHTML = locEntries.map(([loc, val]) => `
@@ -429,7 +751,7 @@ function renderValuation() {
       <div class="bar-item-top"><span>${esc(loc)}</span><span>${fmtMoney(val)}</span></div>
       <div class="bar-track"><div class="bar-fill" style="width:${Math.round((val / topLoc) * 100)}%"></div></div>
     </div>
-  `).join("");
+  `).join("") || "<p style='color:#64748b'>No locations yet.</p>";
 
   document.getElementById("depTableWrap").innerHTML = `<div class="table-scroll"><table>
     <thead><tr><th>Tag</th><th>Asset</th><th>Original Cost</th><th>Life</th><th>Book Value</th><th>Depreciated</th></tr></thead>
@@ -437,13 +759,70 @@ function renderValuation() {
       const book = calcBookValue(a, method);
       return `<tr>
         <td><strong>${esc(a.tag)}</strong></td><td>${esc(a.name)}</td>
-        <td>${fmtMoney(a.cost)}</td><td>${a.life} yrs</td>
+        <td>${fmtMoney(a.cost)}</td><td>${esc(a.life || 5)} yrs</td>
         <td><strong style="color:#0284c7;">${fmtMoney(book)}</strong></td>
         <td>${fmtMoney(a.cost - book)}</td>
       </tr>`;
     }).join("")}</tbody></table></div>`;
 }
 
+function renderAdminPanel() {
+  if (currentProfile?.role !== "admin") return;
+  const totalUsers = state.users.length;
+  const activeUsers = state.users.filter(u => u.status === "active").length;
+  const disabledUsers = totalUsers - activeUsers;
+  const totalLogs = state.activityLogs.length;
+
+  document.getElementById("adminKpiGrid").innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Total Users</div><div class="kpi-value">${totalUsers}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Active Users</div><div class="kpi-value" style="color:#059669;">${activeUsers}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Disabled Users</div><div class="kpi-value" style="color:#d97706;">${disabledUsers}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Logged Events</div><div class="kpi-value" style="color:#0284c7;">${totalLogs}</div></div>
+  `;
+
+  document.getElementById("adminUsersTableWrap").innerHTML = `<div class="table-scroll"><table>
+    <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th><th>Added</th><th>Edited</th><th>Tickets</th><th>Actions</th></tr></thead>
+    <tbody>${state.users.map(u => {
+      const isSelf = u.uid === currentAuthUser?.uid;
+      return `<tr>
+        <td><strong>${esc(u.displayName)}</strong></td>
+        <td>${esc(u.email)}</td>
+        <td><span class="pill-tag">${esc(u.role).toUpperCase()}</span></td>
+        <td><span class="status-chip ${u.status === "active" ? "st-active" : "st-retired"}">${esc(u.status)}</span></td>
+        <td>${esc(fmtTime(u.lastLoginAt))}</td>
+        <td>${u.assetsCreated || 0}</td>
+        <td>${u.assetsUpdated || 0}</td>
+        <td>${u.ticketsLogged || 0}</td>
+        <td><div class="action-row">
+          ${isSelf ? "<span style='color:#64748b;font-size:12px;'>You (Admin)</span>" : `
+            <button class="mini-btn" onclick="toggleUserStatus('${esc(u.uid)}','${u.status === "active" ? "disabled" : "active"}')">${u.status === "active" ? "Disable" : "Activate"}</button>
+            <button class="mini-btn" style="color:#b91c1c;" onclick="deleteUserAccount('${esc(u.uid)}','${esc(u.email)}')">Delete</button>
+          `}
+        </div></td>
+      </tr>`;
+    }).join("")}</tbody></table></div>`;
+
+  const filterSelect = document.getElementById("filterReportUser");
+  const prevFilter = filterSelect.value || "all";
+  filterSelect.innerHTML = `<option value="all">All Users</option>` +
+    state.users.map(u => `<option value="${esc(u.uid)}">${esc(u.displayName)} (${esc(u.email)})</option>`).join("");
+  filterSelect.value = [...filterSelect.options].some(o => o.value === prevFilter) ? prevFilter : "all";
+
+  const selectedUid = filterSelect.value;
+  const filteredLogs = state.activityLogs.filter(l => selectedUid === "all" || l.actorUid === selectedUid);
+  document.getElementById("adminReportTableWrap").innerHTML = `<div class="table-scroll"><table>
+    <thead><tr><th>Time</th><th>User</th><th>Role</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+    <tbody>${filteredLogs.slice(0, 120).map(l => `<tr>
+      <td style="white-space:nowrap;">${esc(fmtTime(l.createdAt))}</td>
+      <td><strong>${esc(l.actorName || l.actorEmail)}</strong></td>
+      <td><span class="pill-tag">${esc((l.actorRole || "staff").toUpperCase())}</span></td>
+      <td><strong>${esc(l.action)}</strong></td>
+      <td>${esc(l.entityType || "")} ${esc(l.entityId || "")}</td>
+      <td>${esc(l.details || "")}</td>
+    </tr>`).join("") || "<tr><td colspan='6' style='text-align:center;color:#64748b;'>No activity recorded yet.</td></tr>"}</tbody></table></div>`;
+}
+
+// GLOBAL ACTION HANDLERS (CALLED FROM INLINE ONCLICK)
 window.openDetail = id => {
   const a = state.assets.find(x => x.id === id);
   if (!a) return;
@@ -489,15 +868,59 @@ window.openEdit = id => {
   document.getElementById("assetModal").hidden = false;
 };
 
-window.deleteAsset = id => {
-  state.assets = state.assets.filter(a => a.id !== id);
-  saveState(); renderAll(); toast("Asset removed");
+window.deleteAsset = async id => {
+  const a = state.assets.find(x => x.id === id);
+  try {
+    await deleteDoc(doc(db, "assets", id));
+    await logActivity("ASSET_DELETE", "assets", id, `Deleted ${a ? a.tag + " " + a.name : id}`);
+    toast("Asset deleted from cloud");
+  } catch (err) {
+    toast("Error: " + err.message);
+  }
 };
 
-window.toggleMaintDone = id => {
+window.toggleMaintDone = async id => {
   const m = state.maintenance.find(x => x.id === id);
-  if (m) m.status = m.status === "Completed" ? "Scheduled" : "Completed";
-  saveState(); renderAll(); toast("Service ticket updated");
+  if (!m) return;
+  const nextStatus = m.status === "Completed" ? "Scheduled" : "Completed";
+  try {
+    await updateDoc(doc(db, "maintenance", id), {
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+      updatedByUid: currentAuthUser.uid,
+      updatedByName: currentProfile.displayName
+    });
+    await logActivity("MAINT_UPDATE", "maintenance", id, `Set ticket status to ${nextStatus}`);
+    toast("Service ticket updated");
+  } catch (err) {
+    toast("Error: " + err.message);
+  }
+};
+
+window.toggleUserStatus = async (uid, nextStatus) => {
+  if (currentProfile?.role !== "admin") return;
+  try {
+    await updateDoc(doc(db, "users", uid), {
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+      updatedBy: currentAuthUser.uid
+    });
+    await logActivity("USER_" + nextStatus.toUpperCase(), "users", uid, `Set user status to ${nextStatus}`);
+    toast("User status updated to " + nextStatus);
+  } catch (err) {
+    toast("Error: " + err.message);
+  }
+};
+
+window.deleteUserAccount = async (uid, email) => {
+  if (currentProfile?.role !== "admin" || uid === currentAuthUser?.uid) return;
+  try {
+    await deleteDoc(doc(db, "users", uid));
+    await logActivity("USER_DELETE", "users", uid, `Removed user ${email}`);
+    toast("User removed & access revoked");
+  } catch (err) {
+    toast("Error: " + err.message);
+  }
 };
 
 function openAddAsset() {
@@ -510,7 +933,7 @@ function openAddAsset() {
 }
 
 function openMaintModal() {
-  document.getElementById("maintAssetSelect").innerHTML = state.assets.map(a => `<option value="${a.id}">${esc(a.tag)} — ${esc(a.name)}</option>`).join("");
+  document.getElementById("maintAssetSelect").innerHTML = state.assets.map(a => `<option value="${esc(a.id)}">${esc(a.tag)} — ${esc(a.name)}</option>`).join("");
   document.getElementById("maintDate").value = new Date().toISOString().slice(0, 10);
   document.getElementById("maintModal").hidden = false;
 }
@@ -525,11 +948,12 @@ function closeDrawer() {
   document.getElementById("sidebarBackdrop").classList.remove("show");
 }
 
+// EVENT LISTENERS
 document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => switchView(b.dataset.view)));
 document.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => switchView(b.dataset.jump)));
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => document.getElementById(b.dataset.close).hidden = true));
-document.querySelectorAll(".seg-btn").forEach(b => b.addEventListener("click", () => {
-  document.querySelectorAll(".seg-btn").forEach(x => x.classList.remove("active"));
+document.querySelectorAll(".seg-btn[data-range]").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".seg-btn[data-range]").forEach(x => x.classList.remove("active"));
   b.classList.add("active");
   chartRange = b.dataset.range;
   renderDashboard();
@@ -543,13 +967,16 @@ document.getElementById("btnBackupJson").addEventListener("click", () => documen
 document.getElementById("openSidebarBtn").addEventListener("click", openDrawer);
 document.getElementById("closeSidebarBtn").addEventListener("click", closeDrawer);
 document.getElementById("sidebarBackdrop").addEventListener("click", closeDrawer);
+document.getElementById("btnSignOut").addEventListener("click", () => signOut(auth));
 
-document.getElementById("btnLangToggle").addEventListener("click", () => {
+function toggleLang() {
   currentLang = currentLang === "en" ? "bn" : "en";
   localStorage.setItem(LANG_KEY, currentLang);
   applyLanguage();
   toast(currentLang === "bn" ? "বাংলা ভাষা চালু হয়েছে" : "Switched to English");
-});
+}
+document.getElementById("btnLangToggle").addEventListener("click", toggleLang);
+document.getElementById("btnAuthLang").addEventListener("click", toggleLang);
 
 document.getElementById("btnModeTable").addEventListener("click", () => { inventoryMode = "table"; renderInventory(); });
 document.getElementById("btnModeCards").addEventListener("click", () => { inventoryMode = "cards"; renderInventory(); });
@@ -561,46 +988,124 @@ document.getElementById("filterCategory").addEventListener("change", renderInven
 document.getElementById("filterStatus").addEventListener("change", renderInventory);
 document.getElementById("sortAssets").addEventListener("change", renderInventory);
 document.getElementById("depMethod").addEventListener("change", renderValuation);
+document.getElementById("filterReportUser").addEventListener("change", renderAdminPanel);
 
-document.getElementById("assetForm").addEventListener("submit", e => {
+document.getElementById("assetForm").addEventListener("submit", async e => {
   e.preventDefault();
   const editId = document.getElementById("assetEditId").value;
-  const item = {
-    id: editId || "a" + Date.now(),
-    name: document.getElementById("assetName").value.trim(),
-    tag: document.getElementById("assetTag").value.trim(),
+  const docId = editId || "a" + Date.now();
+  const payload = {
+    id: docId,
+    name: document.getElementById("assetName").value.trim().slice(0, 200),
+    tag: document.getElementById("assetTag").value.trim().slice(0, 64),
     category: document.getElementById("assetCategory").value,
     status: document.getElementById("assetStatus").value,
     cost: Number(document.getElementById("assetCost").value),
     date: document.getElementById("assetDate").value,
     life: Number(document.getElementById("assetLife").value),
-    location: document.getElementById("assetLocation").value.trim(),
-    custodian: document.getElementById("assetCustodian").value.trim(),
-    notes: document.getElementById("assetNotes").value.trim()
+    location: document.getElementById("assetLocation").value.trim().slice(0, 200),
+    custodian: document.getElementById("assetCustodian").value.trim().slice(0, 120),
+    notes: document.getElementById("assetNotes").value.trim().slice(0, 2000),
+    updatedAt: serverTimestamp(),
+    updatedByUid: currentAuthUser.uid,
+    updatedByName: currentProfile.displayName
   };
-  if (editId) state.assets = state.assets.map(a => a.id === editId ? item : a);
-  else state.assets.unshift(item);
-  saveState();
-  document.getElementById("assetModal").hidden = true;
-  renderAll();
-  toast(editId ? "Asset updated" : "Asset registered");
+  try {
+    if (editId) {
+      await updateDoc(doc(db, "assets", docId), payload);
+      await updateDoc(doc(db, "users", currentAuthUser.uid), { assetsUpdated: increment(1) });
+      await logActivity("ASSET_EDIT", "assets", docId, `Updated ${payload.tag} — ${payload.name}`);
+      toast("Asset updated in cloud");
+    } else {
+      await setDoc(doc(db, "assets", docId), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        createdByUid: currentAuthUser.uid,
+        createdByName: currentProfile.displayName
+      });
+      await updateDoc(doc(db, "users", currentAuthUser.uid), { assetsCreated: increment(1) });
+      await logActivity("ASSET_ADD", "assets", docId, `Added ${payload.tag} — ${payload.name} (${fmtMoney(payload.cost)})`);
+      toast("Asset synced to cloud");
+    }
+    document.getElementById("assetModal").hidden = true;
+  } catch (err) {
+    toast("Save error: " + err.message);
+  }
 });
 
-document.getElementById("maintForm").addEventListener("submit", e => {
+document.getElementById("maintForm").addEventListener("submit", async e => {
   e.preventDefault();
-  state.maintenance.unshift({
-    id: "m" + Date.now(),
+  const docId = "m" + Date.now();
+  const payload = {
+    id: docId,
     assetId: document.getElementById("maintAssetSelect").value,
     type: document.getElementById("maintType").value,
     status: document.getElementById("maintStatus").value,
     date: document.getElementById("maintDate").value,
-    cost: Number(document.getElementById("maintCost").value),
-    notes: document.getElementById("maintNotes").value.trim()
-  });
-  saveState();
-  document.getElementById("maintModal").hidden = true;
-  renderAll();
-  toast("Service ticket created");
+    cost: Number(document.getElementById("maintCost").value || 0),
+    notes: document.getElementById("maintNotes").value.trim().slice(0, 2000),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    createdByUid: currentAuthUser.uid,
+    createdByName: currentProfile.displayName
+  };
+  try {
+    await setDoc(doc(db, "maintenance", docId), payload);
+    await updateDoc(doc(db, "users", currentAuthUser.uid), { ticketsLogged: increment(1) });
+    await logActivity("MAINT_ADD", "maintenance", docId, `${payload.type} (${payload.status})`);
+    document.getElementById("maintModal").hidden = true;
+    toast("Service ticket synced to cloud");
+  } catch (err) {
+    toast("Ticket error: " + err.message);
+  }
+});
+
+// ADMIN PANEL: CREATE AUTHORIZED USER USING SECONDARY APP INSTANCE
+document.getElementById("adminAddUserForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (currentProfile?.role !== "admin") return;
+  const displayName = document.getElementById("newUserName").value.trim().slice(0, 120);
+  const email = document.getElementById("newUserEmail").value.trim().toLowerCase();
+  const password = document.getElementById("newUserPassword").value;
+  const role = document.getElementById("newUserRole").value;
+  const btn = document.getElementById("btnCreateUser");
+  btn.disabled = true;
+  try {
+    const secondaryApp = getApps().find(a => a.name === "AdminUserCreator") || initializeApp(firebaseConfig, "AdminUserCreator");
+    const secondaryAuth = getAuth(secondaryApp);
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+    const newUid = cred.user.uid;
+    await signOut(secondaryAuth);
+
+    await setDoc(doc(db, "users", newUid), {
+      uid: newUid,
+      email,
+      displayName,
+      role,
+      status: "active",
+      assetsCreated: 0,
+      assetsUpdated: 0,
+      ticketsLogged: 0,
+      createdAt: serverTimestamp(),
+      createdBy: currentAuthUser.uid
+    });
+    await logActivity("USER_ADD", "users", newUid, `Created ${role} user ${displayName} (${email})`);
+    document.getElementById("adminAddUserForm").reset();
+    toast("User created & authorized: " + email);
+  } catch (err) {
+    toast("User create failed: " + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("btnSeedSampleAssets").addEventListener("click", async () => {
+  if (currentProfile?.role !== "admin") return;
+  try {
+    await seedStarterData();
+  } catch (err) {
+    toast("Error: " + err.message);
+  }
 });
 
 document.getElementById("btnExportCsv").addEventListener("click", () => {
@@ -609,39 +1114,33 @@ document.getElementById("btnExportCsv").addEventListener("click", () => {
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
   const blob = new Blob([csv], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement("a"), { href: url, download: "gold-and-rupa-trading-assets.csv" });
-  a.click(); URL.revokeObjectURL(url);
+  Object.assign(document.createElement("a"), { href: url, download: "gold-and-rupa-trading-assets.csv" }).click();
+  URL.revokeObjectURL(url);
   toast("CSV report downloaded");
 });
 
-document.getElementById("btnDownloadJson").addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+document.getElementById("btnExportUserReport").addEventListener("click", () => {
+  const rows = [
+    ["USER SUMMARY"],
+    ["Name", "Email", "Role", "Status", "Last Login", "Assets Added", "Assets Edited", "Tickets Logged"]
+  ];
+  state.users.forEach(u => rows.push([u.displayName, u.email, u.role, u.status, fmtTime(u.lastLoginAt), u.assetsCreated || 0, u.assetsUpdated || 0, u.ticketsLogged || 0]));
+  rows.push([], ["ACTIVITY AUDIT LOG"], ["Time", "User", "Email", "Role", "Action", "Target", "Details"]);
+  state.activityLogs.forEach(l => rows.push([fmtTime(l.createdAt), l.actorName, l.actorEmail, l.actorRole, l.action, `${l.entityType} ${l.entityId}`, l.details]));
+  const csv = rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement("a"), { href: url, download: "gold-and-rupa-trading-backup.json" });
-  a.click(); URL.revokeObjectURL(url);
-  toast("JSON backup downloaded");
+  Object.assign(document.createElement("a"), { href: url, download: "gold-and-rupa-user-report.csv" }).click();
+  URL.revokeObjectURL(url);
+  toast("All User Report CSV downloaded");
 });
 
-document.getElementById("inputRestoreJson").addEventListener("change", e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  file.text().then(txt => {
-    const parsed = JSON.parse(txt);
-    if (Array.isArray(parsed.assets)) {
-      state = parsed;
-      saveState(); renderAll();
-      document.getElementById("backupModal").hidden = true;
-      toast("Backup restored");
-    }
-  }).catch(() => toast("Invalid JSON file"));
-});
-
-document.getElementById("btnResetDemo").addEventListener("click", () => {
-  state = structuredClone(DEFAULT_DATA);
-  saveState(); renderAll();
-  document.getElementById("backupModal").hidden = true;
-  toast("Sample data restored");
+document.getElementById("btnDownloadJson").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ assets: state.assets, maintenance: state.maintenance }, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement("a"), { href: url, download: "gold-and-rupa-cloud-backup.json" }).click();
+  URL.revokeObjectURL(url);
+  toast("Cloud JSON backup downloaded");
 });
 
 applyLanguage();
-renderAll();

@@ -1,0 +1,321 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: config
+// Document ID: initialized
+// Fields:
+//   - adminEmail: string (required, must equal 'mrahaman27@gmail.com')
+//   - adminUid: string (optional, must equal request.auth.uid if present)
+//   - initializedAt: timestamp | string (optional, <= 64 chars if string)
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, must equal {userId}, <= 128 chars)
+//   - email: string (required, valid email format, <= 254 chars)
+//   - displayName: string (required, <= 120 chars)
+//   - role: string (required, enum: ['admin', 'staff'])
+//   - status: string (required, enum: ['active', 'disabled'])
+//   - lastLoginAt: timestamp | string (optional, <= 64 chars if string)
+//   - assetsCreated: int (optional, >= 0)
+//   - assetsUpdated: int (optional, >= 0)
+//   - ticketsLogged: int (optional, >= 0)
+//   - createdAt: timestamp | string (optional, <= 64 chars if string)
+//   - updatedAt: timestamp | string (optional, <= 64 chars if string)
+//   - createdBy: string (optional, <= 128 chars)
+//   - updatedBy: string (optional, <= 128 chars)
+//
+// Collection: assets
+// Document ID: {assetId}
+// Fields:
+//   - id: string (required, immutable, 1..128 chars)
+//   - tag: string (required, 1..64 chars)
+//   - name: string (required, 1..200 chars)
+//   - category: string (required, 1..100 chars)
+//   - status: string (required, enum: ['Active', 'In Maintenance', 'Reserved', 'Retired'])
+//   - cost: number (required, >= 0 and <= 1000000000)
+//   - date: string | timestamp (optional, <= 40 chars if string)
+//   - life: number (optional, 1..100)
+//   - location: string (optional, <= 200 chars)
+//   - custodian: string (optional, <= 120 chars)
+//   - notes: string (optional, <= 2000 chars)
+//   - createdAt / updatedAt: timestamp | string (optional)
+//   - createdBy / createdByUid / updatedBy / updatedByUid: string (optional, <= 128 chars)
+//   - createdByName / updatedByName: string (optional, <= 120 chars)
+//
+// Collection: maintenance
+// Document ID: {ticketId}
+// Fields:
+//   - id: string (required, immutable, 1..128 chars)
+//   - assetId: string (required, 1..128 chars)
+//   - type: string (required, 1..100 chars)
+//   - status: string (required, enum: ['Scheduled', 'In Progress', 'Completed'])
+//   - date: string | timestamp (required, 1..40 chars if string)
+//   - cost: number (optional, >= 0 and <= 1000000000)
+//   - notes: string (optional, <= 2000 chars)
+//   - createdAt / updatedAt: timestamp | string (optional)
+//   - createdBy / createdByUid / updatedBy / updatedByUid: string (optional, <= 128 chars)
+//   - createdByName / updatedByName: string (optional, <= 120 chars)
+//
+// Collection: activityLogs
+// Document ID: {logId}
+// Fields:
+//   - actorUid: string (required, must equal request.auth.uid, <= 128 chars)
+//   - id: string (optional, <= 128 chars)
+//   - action: string (optional, <= 120 chars)
+//   - entityType / targetType: string (optional, <= 80 chars)
+//   - entityId / targetId: string (optional, <= 128 chars)
+//   - details / message / description / summary: string (optional, <= 1000 chars)
+//   - actorEmail: string (optional, <= 254 chars)
+//   - actorName: string (optional, <= 120 chars)
+//   - actorRole: string (optional, enum: ['admin', 'staff'])
+//   - createdAt / timestamp: timestamp | string (optional)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Auth & Role Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function userExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function isActiveUser() {
+      return isSignedIn() &&
+             userExists(request.auth.uid) &&
+             userDoc(request.auth.uid).data.status == 'active';
+    }
+
+    function isAdmin() {
+      return isActiveUser() &&
+             userDoc(request.auth.uid).data.role == 'admin';
+    }
+
+    function isBootstrappingPrimaryAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'mrahaman27@gmail.com' &&
+             !exists(/databases/$(database)/documents/config/initialized);
+    }
+
+    // ===============================================================
+    // Validation Helper Functions
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalTimestampOrString(data, field) {
+      return !(field in data) ||
+             data[field] is timestamp ||
+             (data[field] is string && data[field].size() <= 64);
+    }
+
+    function isOptionalNonNegativeInt(data, field) {
+      return !(field in data) ||
+             (data[field] is int && data[field] >= 0 && data[field] <= 100000000);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidConfigInit(data) {
+      return data.keys().size() <= 10 &&
+             'adminEmail' in data &&
+             data.adminEmail == 'mrahaman27@gmail.com' &&
+             (!('adminUid' in data) || (data.adminUid is string && data.adminUid == request.auth.uid)) &&
+             isOptionalTimestampOrString(data, 'initializedAt');
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().size() <= 20 &&
+             hasRequiredFields(data, ['uid', 'email', 'displayName', 'role', 'status']) &&
+             isValidBoundedString(data.uid, 1, 128) &&
+             data.uid == userId &&
+             isValidEmail(data.email) &&
+             isValidBoundedString(data.displayName, 0, 120) &&
+             data.role in ['admin', 'staff'] &&
+             data.status in ['active', 'disabled'] &&
+             isOptionalTimestampOrString(data, 'lastLoginAt') &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'updatedAt') &&
+             isOptionalNonNegativeInt(data, 'assetsCreated') &&
+             isOptionalNonNegativeInt(data, 'assetsUpdated') &&
+             isOptionalNonNegativeInt(data, 'ticketsLogged') &&
+             isOptionalBoundedString(data, 'createdBy', 128) &&
+             isOptionalBoundedString(data, 'updatedBy', 128);
+    }
+
+    function isValidAsset(data) {
+      return data.keys().size() <= 25 &&
+             hasRequiredFields(data, ['id', 'tag', 'name', 'category', 'status', 'cost']) &&
+             isValidBoundedString(data.id, 1, 128) &&
+             isValidBoundedString(data.tag, 1, 64) &&
+             isValidBoundedString(data.name, 1, 200) &&
+             isValidBoundedString(data.category, 1, 100) &&
+             data.status in ['Active', 'In Maintenance', 'Reserved', 'Retired'] &&
+             data.cost is number &&
+             data.cost >= 0 &&
+             data.cost <= 1000000000 &&
+             (!('date' in data) || data.date is timestamp || isValidBoundedString(data.date, 0, 40)) &&
+             (!('life' in data) || (data.life is number && data.life >= 1 && data.life <= 100)) &&
+             isOptionalBoundedString(data, 'location', 200) &&
+             isOptionalBoundedString(data, 'custodian', 120) &&
+             isOptionalBoundedString(data, 'notes', 2000) &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'updatedAt') &&
+             isOptionalBoundedString(data, 'createdBy', 128) &&
+             isOptionalBoundedString(data, 'createdByUid', 128) &&
+             isOptionalBoundedString(data, 'createdByName', 120) &&
+             isOptionalBoundedString(data, 'updatedBy', 128) &&
+             isOptionalBoundedString(data, 'updatedByUid', 128) &&
+             isOptionalBoundedString(data, 'updatedByName', 120);
+    }
+
+    function isValidMaintenanceTicket(data) {
+      return data.keys().size() <= 20 &&
+             hasRequiredFields(data, ['id', 'assetId', 'type', 'status', 'date']) &&
+             isValidBoundedString(data.id, 1, 128) &&
+             isValidBoundedString(data.assetId, 1, 128) &&
+             isValidBoundedString(data.type, 1, 100) &&
+             data.status in ['Scheduled', 'In Progress', 'Completed'] &&
+             (data.date is timestamp || isValidBoundedString(data.date, 1, 40)) &&
+             (!('cost' in data) || (data.cost is number && data.cost >= 0 && data.cost <= 1000000000)) &&
+             isOptionalBoundedString(data, 'notes', 2000) &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'updatedAt') &&
+             isOptionalBoundedString(data, 'createdBy', 128) &&
+             isOptionalBoundedString(data, 'createdByUid', 128) &&
+             isOptionalBoundedString(data, 'createdByName', 120) &&
+             isOptionalBoundedString(data, 'updatedBy', 128) &&
+             isOptionalBoundedString(data, 'updatedByUid', 128) &&
+             isOptionalBoundedString(data, 'updatedByName', 120);
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().size() <= 20 &&
+             'actorUid' in data &&
+             isValidBoundedString(data.actorUid, 1, 128) &&
+             data.actorUid == request.auth.uid &&
+             isOptionalBoundedString(data, 'id', 128) &&
+             isOptionalBoundedString(data, 'action', 120) &&
+             isOptionalBoundedString(data, 'entityType', 80) &&
+             isOptionalBoundedString(data, 'targetType', 80) &&
+             isOptionalBoundedString(data, 'entityId', 128) &&
+             isOptionalBoundedString(data, 'targetId', 128) &&
+             isOptionalBoundedString(data, 'details', 1000) &&
+             isOptionalBoundedString(data, 'message', 1000) &&
+             isOptionalBoundedString(data, 'description', 1000) &&
+             isOptionalBoundedString(data, 'summary', 1000) &&
+             isOptionalBoundedString(data, 'actorEmail', 254) &&
+             isOptionalBoundedString(data, 'actorName', 120) &&
+             (!('actorRole' in data) || data.actorRole in ['admin', 'staff']) &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'timestamp');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // System initialization config (one-time primary admin bootstrap guard)
+    match /config/{docId} {
+      allow read: if isSignedIn();
+      allow create: if docId == 'initialized' &&
+                       isBootstrappingPrimaryAdmin() &&
+                       isValidConfigInit(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // User accounts & RBAC profiles (PII protected: owner or active admin only)
+    match /users/{userId} {
+      allow read: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
+
+      allow create: if (isAdmin() &&
+                        isValidUser(request.resource.data, userId)) ||
+                       (isBootstrappingPrimaryAdmin() &&
+                        request.auth.uid == userId &&
+                        isValidUser(request.resource.data, userId) &&
+                        request.resource.data.role == 'admin' &&
+                        request.resource.data.status == 'active' &&
+                        request.resource.data.email == 'mrahaman27@gmail.com');
+
+      allow update: if (isAdmin() &&
+                        isValidUser(request.resource.data, userId) &&
+                        request.resource.data.uid == resource.data.uid) ||
+                       (isActiveUser() &&
+                        request.auth.uid == userId &&
+                        isValidUser(request.resource.data, userId) &&
+                        request.resource.data.diff(resource.data).affectedKeys()
+                          .hasOnly(['lastLoginAt', 'assetsCreated', 'assetsUpdated', 'ticketsLogged', 'displayName']));
+
+      allow delete: if isAdmin() && userId != request.auth.uid;
+    }
+
+    // Trading assets registry (active authenticated staff and admins)
+    match /assets/{assetId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser() && isValidAsset(request.resource.data);
+      allow update: if isActiveUser() &&
+                       isValidAsset(request.resource.data) &&
+                       request.resource.data.id == resource.data.id;
+      allow delete: if isActiveUser();
+    }
+
+    // Maintenance & service work orders (active authenticated staff and admins)
+    match /maintenance/{ticketId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser() && isValidMaintenanceTicket(request.resource.data);
+      allow update: if isActiveUser() &&
+                       isValidMaintenanceTicket(request.resource.data) &&
+                       request.resource.data.id == resource.data.id;
+      allow delete: if isActiveUser();
+    }
+
+    // Immutable audit trail (admin read/delete, active user append-only own actorUid)
+    match /activityLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isActiveUser() && isValidActivityLog(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

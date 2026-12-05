@@ -4,14 +4,88 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#7dd3fc" />
-  <title>GOLD AND RUPA TRADING — Asset Management Software</title>
+  <title>GOLD AND RUPA TRADING — Cloud Asset Management</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- AUTHENTICATION GATE (AUTHORIZED USERS ONLY) -->
+  <section id="authGate" class="auth-gate" aria-label="Authorized Sign In">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <svg viewBox="0 0 64 64" width="52" height="52" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="authSky" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0284c7" />
+              <stop offset="100%" stop-color="#0369a1" />
+            </linearGradient>
+            <linearGradient id="authGold" x1="14" y1="12" x2="50" y2="48" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#fde68a" />
+              <stop offset="55%" stop-color="#fbbf24" />
+              <stop offset="100%" stop-color="#d97706" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#authSky)" />
+          <path d="M32 12L50 22V42L32 52L14 42V22L32 12Z" fill="#faf9f6" fill-opacity="0.16" stroke="#fde68a" stroke-width="2" />
+          <path d="M32 12L50 22L32 32L14 22L32 12Z" fill="url(#authGold)" />
+          <circle cx="32" cy="32" r="4.2" fill="#faf9f6" />
+        </svg>
+        <div>
+          <span class="brand-eyebrow">GOLD AND RUPA TRADING</span>
+          <h1 class="auth-title" data-i18n="authHeading">Cloud Asset Portal</h1>
+          <p class="auth-sub" data-i18n="authSub">Authorized staff &amp; admin login only</p>
+        </div>
+      </div>
+
+      <div class="auth-mode-tabs" role="tablist">
+        <button id="tabLoginMode" class="seg-btn active" type="button" data-i18n="tabSignIn">Staff / Admin Login</button>
+        <button id="tabBootstrapMode" class="seg-btn" type="button" data-i18n="tabFirstAdmin">First-Time Admin Setup</button>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <div class="field">
+          <label for="loginEmail" data-i18n="lblEmail">Email Address</label>
+          <input id="loginEmail" type="email" required autocomplete="email" placeholder="user@example.com" />
+        </div>
+        <div class="field">
+          <label for="loginPassword" data-i18n="lblPassword">Password</label>
+          <input id="loginPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="••••••" />
+        </div>
+        <p id="loginError" class="auth-error" hidden></p>
+        <button id="btnLoginSubmit" class="btn-pill btn-pill-primary auth-submit" type="submit" data-i18n="btnSignIn">Sign In to Cloud Vault</button>
+      </form>
+
+      <form id="bootstrapForm" class="auth-form" hidden>
+        <div class="auth-info-banner" data-i18n="bootstrapHint">
+          Primary Admin one-time setup for <strong>mrahaman27@gmail.com</strong>. Enter your name and choose a password (min 6 characters).
+        </div>
+        <div class="field">
+          <label for="bootName" data-i18n="lblFullName">Admin Name</label>
+          <input id="bootName" type="text" required value="M. Rahaman (Admin)" />
+        </div>
+        <div class="field">
+          <label for="bootEmail" data-i18n="lblEmail">Admin Email</label>
+          <input id="bootEmail" type="email" required value="mrahaman27@gmail.com" readonly />
+        </div>
+        <div class="field">
+          <label for="bootPassword" data-i18n="lblChoosePass">Choose Password (min 6 chars)</label>
+          <input id="bootPassword" type="password" required minlength="6" placeholder="Create strong password" />
+        </div>
+        <p id="bootError" class="auth-error" hidden></p>
+        <button id="btnBootSubmit" class="btn-pill btn-pill-primary auth-submit" type="submit" data-i18n="btnActivateAdmin">Activate Primary Admin</button>
+      </form>
+
+      <div class="auth-footer-bar">
+        <button id="btnAuthLang" class="mini-btn" type="button">EN / বাংলা</button>
+        <span class="auth-secure-note">Firebase Auth &bull; Firestore Real-Time</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Mobile Drawer Backdrop -->
   <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-  <!-- SKY BLUE PAGE SHELL -->
-  <div class="app-shell">
+  <!-- SKY BLUE PAGE SHELL (SHOWN AFTER AUTH) -->
+  <div id="appShell" class="app-shell" hidden>
     <!-- LEFT-SIDE NAVIGATION & RESPONSIVE ACTION BUTTON PANEL -->
     <aside id="leftSidebar" class="left-sidebar" aria-label="Left Side Navigation and Actions">
       <div class="brand-card">
@@ -38,7 +112,7 @@
         <div class="brand-text">
           <span class="brand-eyebrow" data-i18n="brandEyebrow">TRADING ENTERPRISE</span>
           <h1 class="brand-title">GOLD AND RUPA TRADING</h1>
-          <span class="brand-sub" data-i18n="brandSub">Asset Command Suite</span>
+          <span class="brand-sub" data-i18n="brandSub">Cloud Asset Suite</span>
         </div>
         <button id="closeSidebarBtn" class="icon-btn mobile-only" type="button" aria-label="Close menu">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
@@ -98,6 +172,17 @@
           <span class="btn-label" data-i18n="navValuation">Valuation &amp; Analytics</span>
         </button>
 
+        <!-- ADMIN ONLY PANEL BUTTON -->
+        <button id="navAdminBtn" class="btn-left nav-btn" data-view="admin" type="button" hidden>
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="navAdmin">Admin Panel</span>
+          <span id="navCountUsers" class="btn-badge badge-amber">0</span>
+        </button>
+
         <div class="nav-group-label" data-i18n="grpActions">QUICK ACTIONS</div>
 
         <button id="btnLogMaintLeft" class="btn-left" type="button">
@@ -125,7 +210,7 @@
               <polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" />
             </svg>
           </span>
-          <span class="btn-label" data-i18n="actBackup">Backup / Restore</span>
+          <span class="btn-label" data-i18n="actBackup">Cloud Backup JSON</span>
         </button>
 
         <button id="btnLangToggle" class="btn-left" type="button">
@@ -137,11 +222,24 @@
           </span>
           <span class="btn-label" id="langToggleLabel">Language: EN / বাংলা</span>
         </button>
+
+        <button id="btnSignOut" class="btn-left btn-left-danger" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="btnSignOut">Sign Out</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
-        <div class="health-pill"><span class="pulse-dot"></span><span data-i18n="vaultSynced">Trading Vault Synced</span></div>
-        <p class="footer-note">GOLD AND RUPA TRADING &bull; v2.5 Pro</p>
+        <div class="user-badge-box">
+          <strong id="sidebarUserName">Loading...</strong>
+          <span id="sidebarUserRole" class="pill-tag">STAFF</span>
+        </div>
+        <div class="health-pill" style="margin-top:8px;"><span class="pulse-dot"></span><span data-i18n="vaultSynced">Cloud Live Synced</span></div>
+        <p class="footer-note">GOLD AND RUPA TRADING &bull; v3.0 Cloud</p>
       </div>
     </aside>
 
@@ -157,7 +255,7 @@
           </button>
           <div>
             <h2 id="pageHeading" class="page-heading">Executive Overview</h2>
-            <p id="pageSubheading" class="page-subheading">Real-time asset telemetry, valuation &amp; lifecycle tracking for GOLD AND RUPA TRADING</p>
+            <p id="pageSubheading" class="page-subheading">Real-time multi-device cloud telemetry for GOLD AND RUPA TRADING</p>
           </div>
         </div>
 
@@ -179,9 +277,9 @@
       <section id="view-dashboard" class="view-section active" aria-label="Executive Overview">
         <div class="hero-card">
           <div class="hero-content">
-            <div class="hero-badge" data-i18n="heroBadge">GOLD AND RUPA TRADING &bull; PORTFOLIO COMMAND</div>
+            <div class="hero-badge" data-i18n="heroBadge">GOLD AND RUPA TRADING &bull; LIVE CLOUD SYNC</div>
             <h3 data-i18n="heroTitle">Precision Asset Control Across Trading Floors, Vaults &amp; Fleet</h3>
-            <p data-i18n="heroDesc">Track bullion security systems, XRF assay analyzers, trading terminals, and armored dispatch vehicles inside an off-white &amp; sky-blue workspace built for all devices.</p>
+            <p data-i18n="heroDesc">Updates made on PC sync instantaneously to every authorized mobile and browser via Cloud Firestore.</p>
             <div class="hero-actions">
               <button class="btn-pill btn-pill-primary" data-jump="inventory" type="button" data-i18n="heroBtnBrowse">Browse All Assets</button>
               <button class="btn-pill btn-pill-outline" data-jump="valuation" type="button" data-i18n="heroBtnVal">Depreciation Engine</button>
@@ -383,6 +481,94 @@
           <div id="depTableWrap"></div>
         </div>
       </section>
+
+      <!-- VIEW 5: ADMIN PANEL (ADD / DELETE USER & ALL USER REPORT) -->
+      <section id="view-admin" class="view-section" aria-label="Admin Panel">
+        <div class="kpi-grid" id="adminKpiGrid"></div>
+
+        <div class="charts-grid">
+          <!-- Add User Card -->
+          <article class="surface-card">
+            <div class="card-header">
+              <div>
+                <h4 data-i18n="adminAddTitle">Add Authorized User</h4>
+                <p class="card-subtitle" data-i18n="adminAddSub">Create Email/Password login without leaving Admin session</p>
+              </div>
+              <span class="pill-tag">RBAC</span>
+            </div>
+            <form id="adminAddUserForm">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="newUserName">Full Name *</label>
+                  <input id="newUserName" type="text" required placeholder="e.g. Rupa Rahman" />
+                </div>
+                <div class="field">
+                  <label for="newUserRole">Role *</label>
+                  <select id="newUserRole" required>
+                    <option value="staff">Staff (View &amp; Manage Assets)</option>
+                    <option value="admin">Admin (Full User &amp; Report Control)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="newUserEmail">Email *</label>
+                  <input id="newUserEmail" type="email" required placeholder="staff@goldandrupa.com" />
+                </div>
+                <div class="field">
+                  <label for="newUserPassword">Password (min 6 chars) *</label>
+                  <input id="newUserPassword" type="password" required minlength="6" placeholder="••••••" />
+                </div>
+              </div>
+              <div class="modal-actions" style="justify-content:flex-start;">
+                <button id="btnCreateUser" class="btn-pill btn-pill-primary" type="submit">+ Create User Account</button>
+              </div>
+            </form>
+          </article>
+
+          <!-- User Summary / Quick Tools -->
+          <article class="surface-card">
+            <div class="card-header">
+              <div>
+                <h4 data-i18n="adminToolsTitle">All User Report &amp; Cloud Tools</h4>
+                <p class="card-subtitle">Download complete user activity report or load starter trading assets</p>
+              </div>
+            </div>
+            <div class="action-row" style="margin-bottom:14px;">
+              <button id="btnExportUserReport" class="btn-pill btn-pill-primary" type="button">Export User Report CSV</button>
+              <button id="btnSeedSampleAssets" class="btn-pill btn-pill-outline" type="button">Load Sample Assets</button>
+            </div>
+            <p class="card-subtitle" style="line-height:1.5;">
+              Disabling or deleting a user immediately revokes their Cloud Firestore access across all phones and PCs in real time.
+            </p>
+          </article>
+        </div>
+
+        <!-- Users Directory Table -->
+        <article class="surface-card" style="margin-bottom:20px;">
+          <div class="card-header">
+            <div>
+              <h4 data-i18n="adminUsersTitle">User Directory &amp; Per-User Summary</h4>
+              <p class="card-subtitle">Manage user status, role, and view total activity per user</p>
+            </div>
+          </div>
+          <div id="adminUsersTableWrap"></div>
+        </article>
+
+        <!-- All User Activity Audit Report -->
+        <article class="surface-card">
+          <div class="card-header">
+            <div>
+              <h4 data-i18n="adminReportTitle">All User Activity Report (Live Audit Log)</h4>
+              <p class="card-subtitle">Every login, asset add/edit/delete, service ticket, and user change</p>
+            </div>
+            <div class="filter-group inline-group">
+              <select id="filterReportUser" aria-label="Filter report by user">
+                <option value="all">All Users</option>
+              </select>
+            </div>
+          </div>
+          <div id="adminReportTableWrap"></div>
+        </article>
+      </section>
     </main>
   </div>
 
@@ -427,7 +613,7 @@
         </div>
         <div class="modal-actions">
           <button class="btn-pill btn-pill-outline" data-close="assetModal" type="button">Cancel</button>
-          <button class="btn-pill btn-pill-primary" type="submit">Save Asset</button>
+          <button class="btn-pill btn-pill-primary" type="submit">Save to Cloud</button>
         </div>
       </form>
     </div>
@@ -483,24 +669,22 @@
     </div>
   </div>
 
-  <!-- MODAL: BACKUP -->
+  <!-- MODAL: CLOUD BACKUP -->
   <div id="backupModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle" hidden>
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="backupModalTitle">Vault Backup &amp; Restore</h3>
+        <h3 id="backupModalTitle">Cloud Snapshot Backup</h3>
         <button class="icon-btn" data-close="backupModal" type="button" aria-label="Close modal">&times;</button>
       </div>
-      <p>Download a complete JSON snapshot of your <strong>GOLD AND RUPA TRADING</strong> asset registry and maintenance history, or restore from a saved file.</p>
+      <p>Download a JSON backup of all live Cloud Firestore assets and maintenance work orders for <strong>GOLD AND RUPA TRADING</strong>.</p>
       <div class="action-row">
         <button id="btnDownloadJson" class="btn-pill btn-pill-primary" type="button">Download JSON Backup</button>
-        <label class="btn-pill btn-pill-outline file-upload-btn">Restore JSON<input id="inputRestoreJson" type="file" accept=".json,application/json" hidden /></label>
-        <button id="btnResetDemo" class="btn-pill btn-pill-danger" type="button">Reset Sample Data</button>
       </div>
     </div>
   </div>
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
