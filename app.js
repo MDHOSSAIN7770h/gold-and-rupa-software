@@ -35,6 +35,8 @@ const db = getFirestore(app);
 
 const PRIMARY_ADMIN_EMAIL = "mrahaman27@gmail.com";
 const LANG_KEY = "gold_and_rupa_lang_v1";
+const ADMIN_LOCK_SALT = "GRT-LOCK-2026:";
+const ADMIN_LOCK_HASH = "3eb6de552409805ce46ea1c1ecacacad4aca1fdc33cab6b4fd9c79ba0c18de43";
 
 const I18N = {
   en: {
@@ -165,9 +167,31 @@ let inventoryMode = window.innerWidth < 680 ? "cards" : "table";
 
 let currentAuthUser = null;
 let currentProfile = null;
+let adminPanelUnlocked = false;
 let bootstrapInProgress = false;
 let loginLoggedForUid = null;
 let unsubscribers = [];
+
+async function verifyAdminLockPassword(input) {
+  const data = new TextEncoder().encode(ADMIN_LOCK_SALT + input);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+  return hex === ADMIN_LOCK_HASH;
+}
+
+function updateAdminLockUI() {
+  const badge = document.getElementById("adminLockBadge");
+  const countBadge = document.getElementById("navCountUsers");
+  if (!badge || !countBadge) return;
+  if (adminPanelUnlocked) {
+    badge.hidden = true;
+    countBadge.hidden = false;
+  } else {
+    badge.hidden = false;
+    badge.textContent = "LOCKED";
+    countBadge.hidden = true;
+  }
+}
 
 function clearSubscriptions() {
   unsubscribers.forEach(fn => { try { fn(); } catch {} });
@@ -240,9 +264,19 @@ function applyLanguage() {
 }
 
 function switchView(view) {
-  if (view === "admin" && currentProfile?.role !== "admin") {
-    toast("Admin access required");
-    return;
+  if (view === "admin") {
+    if (currentProfile?.role !== "admin") {
+      toast("Admin access required");
+      return;
+    }
+    if (!adminPanelUnlocked) {
+      document.getElementById("adminLockError").hidden = true;
+      document.getElementById("adminLockForm").reset();
+      document.getElementById("adminLockModal").hidden = false;
+      closeDrawer();
+      setTimeout(() => document.getElementById("adminLockPassword").focus(), 50);
+      return;
+    }
   }
   currentView = view;
   document.querySelectorAll(".view-section").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
@@ -322,6 +356,7 @@ function startCloudSync(user, profile) {
 
   if (profile.role === "admin") {
     document.getElementById("navAdminBtn").hidden = false;
+    updateAdminLockUI();
     unsubscribers.push(onSnapshot(collection(db, "users"), snap => {
       state.users = snap.docs.map(d => d.data()).sort((a, b) => a.displayName.localeCompare(b.displayName));
       renderAdminPanel();
@@ -363,7 +398,9 @@ function exitToAuthGate(errorMsg = "") {
   clearSubscriptions();
   currentAuthUser = null;
   currentProfile = null;
+  adminPanelUnlocked = false;
   loginLoggedForUid = null;
+  updateAdminLockUI();
   state = { assets: [], maintenance: [], users: [], activityLogs: [], reportEntries: [] };
   document.getElementById("appShell").hidden = true;
   document.getElementById("authGate").hidden = false;
@@ -680,6 +717,7 @@ function renderInventory() {
   }
 
   if (inventoryMode === "cards") {
+    const isAdminUser = currentProfile?.role === "admin";
     wrap.innerHTML = `<div class="cards-grid">${list.map(a => `
       <div class="asset-tile">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -687,17 +725,18 @@ function renderInventory() {
           <span class="status-chip ${statusClass(a.status)}">${esc(a.status)}</span>
         </div>
         <strong>${esc(a.name)}</strong>
-        <div style="font-size:12.5px;color:#64748b;">${esc(a.category)} &bull; ${esc(a.location)}<br/>Custodian: ${esc(a.custodian)}</div>
+        <div style="font-size:12.5px;color:#64748b;">${esc(a.category)} &bull; ${esc(a.location)}<br/>Mobile: ${esc(a.mobileNo || a.custodian || "—")}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
           <strong>${fmtMoney(a.cost)}</strong>
           <div class="action-row">
             <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
             <button class="mini-btn" onclick="openEdit('${esc(a.id)}')">Edit</button>
-            <button class="mini-btn" onclick="deleteAsset('${esc(a.id)}')">Del</button>
+            ${isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteAsset('${esc(a.id)}')">Del</button>` : ""}
           </div>
         </div>
       </div>`).join("")}</div>`;
   } else {
+    const isAdminUser = currentProfile?.role === "admin";
     wrap.innerHTML = `<div class="table-scroll"><table>
       <thead><tr><th>Tag</th><th>Name</th><th>Category</th><th>Mobile No</th><th>Email</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Actions</th></tr></thead>
       <tbody>${list.map(a => `<tr>
@@ -711,7 +750,7 @@ function renderInventory() {
         <td><div class="action-row">
           <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
           <button class="mini-btn" onclick="openEdit('${esc(a.id)}')">Edit</button>
-          <button class="mini-btn" onclick="deleteAsset('${esc(a.id)}')">Del</button>
+          ${isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteAsset('${esc(a.id)}')">Del</button>` : ""}
         </div></td>
       </tr>`).join("")}</tbody></table></div>`;
   }
@@ -833,7 +872,7 @@ function renderAdminPanel() {
   const selectedUid = filterSelect.value;
   const filteredLogs = state.activityLogs.filter(l => selectedUid === "all" || l.actorUid === selectedUid);
   document.getElementById("adminReportTableWrap").innerHTML = `<div class="table-scroll"><table>
-    <thead><tr><th>Time</th><th>User</th><th>Role</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+    <thead><tr><th>Time</th><th>User</th><th>Role</th><th>Action</th><th>Target</th><th>Details</th><th>Delete</th></tr></thead>
     <tbody>${filteredLogs.slice(0, 120).map(l => `<tr>
       <td style="white-space:nowrap;">${esc(fmtTime(l.createdAt))}</td>
       <td><strong>${esc(l.actorName || l.actorEmail)}</strong></td>
@@ -841,7 +880,8 @@ function renderAdminPanel() {
       <td><strong>${esc(l.action)}</strong></td>
       <td>${esc(l.entityType || "")} ${esc(l.entityId || "")}</td>
       <td>${esc(l.details || "")}</td>
-    </tr>`).join("") || "<tr><td colspan='6' style='text-align:center;color:#64748b;'>No activity recorded yet.</td></tr>"}</tbody></table></div>`;
+      <td><button class="mini-btn" style="color:#b91c1c;" onclick="deleteActivityLog('${esc(l.id)}')">Delete</button></td>
+    </tr>`).join("") || "<tr><td colspan='7' style='text-align:center;color:#64748b;'>No activity recorded yet.</td></tr>"}</tbody></table></div>`;
 }
 
 // GLOBAL ACTION HANDLERS (CALLED FROM INLINE ONCLICK)
@@ -921,6 +961,10 @@ window.openEdit = id => {
 };
 
 window.deleteAsset = async id => {
+  if (currentProfile?.role !== "admin") {
+    toast("Only Admin can delete");
+    return;
+  }
   const a = state.assets.find(x => x.id === id);
   try {
     await deleteDoc(doc(db, "assets", id));
@@ -928,6 +972,19 @@ window.deleteAsset = async id => {
     toast("Asset deleted from cloud");
   } catch (err) {
     toast("Error: " + err.message);
+  }
+};
+
+window.deleteActivityLog = async id => {
+  if (currentProfile?.role !== "admin" || !adminPanelUnlocked) {
+    toast("Only unlocked Admin can delete activity logs");
+    return;
+  }
+  try {
+    await deleteDoc(doc(db, "activityLogs", id));
+    toast("Activity log deleted");
+  } catch (err) {
+    toast("Delete failed: " + err.message);
   }
 };
 
@@ -1321,13 +1378,15 @@ function renderReports() {
 
   let headers = "";
   let body = "";
+  const isAdminUser = currentProfile?.role === "admin";
+  const delBtn = id => isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteReportEntry('${esc(id)}')">Del</button>` : "";
   if (currentReportType === "investment") {
     headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Sector</th><th>Date</th><th>Amount</th><th>Status</th><th>Reference</th><th>Actions</th>";
     body = rows.map(r => `<tr>
       <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.sector || "—")}</td>
       <td>${esc(r.date)}</td><td><strong>${fmtMoney(r.amount)}</strong></td>
       <td><span class="status-chip st-active">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
-      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button><button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button></div></td>
+      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
     </tr>`).join("");
   } else if (currentReportType === "pnl") {
     headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Month</th><th>Revenue</th><th>Expense</th><th>Net P&amp;L</th><th>Status</th><th>Actions</th>";
@@ -1336,7 +1395,7 @@ function renderReports() {
       <td>${fmtMoney(r.revenue || 0)}</td><td>${fmtMoney(r.expense || 0)}</td>
       <td><strong style="color:${Number(r.amount) >= 0 ? "#059669" : "#dc2626"};">${fmtMoney(r.amount)}</strong></td>
       <td><span class="status-chip ${Number(r.amount) >= 0 ? "st-active" : "st-maint"}">${esc(r.status)}</span></td>
-      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button><button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button></div></td>
+      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
     </tr>`).join("");
   } else if (currentReportType === "payment") {
     headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th><th>Reference</th><th>Actions</th>";
@@ -1344,7 +1403,7 @@ function renderReports() {
       <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.date)}</td>
       <td>${esc(r.paymentMethod || "—")}</td><td><strong>${fmtMoney(r.amount)}</strong></td>
       <td><span class="status-chip ${r.status === "Paid" ? "st-active" : "st-maint"}">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
-      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button><button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button></div></td>
+      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
     </tr>`).join("");
   } else {
     headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Month</th><th>Share %</th><th>Distributed Profit</th><th>Status</th><th>Reference</th><th>Actions</th>";
@@ -1352,7 +1411,7 @@ function renderReports() {
       <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.month || r.date)}</td>
       <td>${Number(r.sharePercent || 0)}%</td><td><strong style="color:#d97706;">${fmtMoney(r.amount)}</strong></td>
       <td><span class="status-chip st-active">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
-      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button><button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button></div></td>
+      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
     </tr>`).join("");
   }
 
@@ -1393,6 +1452,10 @@ window.editReportEntry = id => {
 };
 
 window.deleteReportEntry = async id => {
+  if (currentProfile?.role !== "admin") {
+    toast("Only Admin can delete");
+    return;
+  }
   const r = state.reportEntries.find(x => x.id === id);
   try {
     await deleteDoc(doc(db, "reportEntries", id));
@@ -1505,6 +1568,7 @@ function renderInvestorEntries() {
     wrap.innerHTML = `<p style="text-align:center;padding:20px;color:#64748b;">No investor entries recorded yet. Submit the form above to add one.</p>`;
     return;
   }
+  const isAdminUser = currentProfile?.role === "admin";
   wrap.innerHTML = `<div class="table-scroll"><table>
     <thead><tr><th>Mobile No (PK)</th><th>Name</th><th>Investment Sector</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Email</th><th>Date</th><th>Actions</th></tr></thead>
     <tbody>${rows.map(r => `<tr>
@@ -1517,7 +1581,7 @@ function renderInvestorEntries() {
       <td>${esc(r.date || "")}</td>
       <td><div class="action-row">
         <button class="mini-btn" onclick="printInvestorRow('${esc(r.id)}')">Print</button>
-        <button class="mini-btn" onclick="deleteReportEntry('${esc(r.id)}')">Del</button>
+        ${isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteReportEntry('${esc(r.id)}')">Del</button>` : ""}
       </div></td>
     </tr>`).join("")}</tbody></table></div>`;
 }
@@ -1593,6 +1657,49 @@ document.getElementById("btnInvestorDownload")?.addEventListener("click", () => 
 
 document.getElementById("btnInvestorPrint")?.addEventListener("click", () => {
   window.print();
+});
+
+document.getElementById("adminLockForm")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  const errEl = document.getElementById("adminLockError");
+  errEl.hidden = true;
+  const pwd = document.getElementById("adminLockPassword").value;
+  const ok = await verifyAdminLockPassword(pwd);
+  if (!ok) {
+    errEl.textContent = "Incorrect Admin password.";
+    errEl.hidden = false;
+    return;
+  }
+  adminPanelUnlocked = true;
+  updateAdminLockUI();
+  document.getElementById("adminLockModal").hidden = true;
+  document.getElementById("adminLockForm").reset();
+  switchView("admin");
+  toast("Admin Panel unlocked");
+});
+
+document.getElementById("btnLockAdminPanel")?.addEventListener("click", () => {
+  adminPanelUnlocked = false;
+  updateAdminLockUI();
+  switchView("dashboard");
+  toast("Admin Panel locked");
+});
+
+document.getElementById("btnClearActivityLogs")?.addEventListener("click", async () => {
+  if (currentProfile?.role !== "admin" || !adminPanelUnlocked) return;
+  const selectedUid = document.getElementById("filterReportUser")?.value || "all";
+  const targets = state.activityLogs.filter(l => selectedUid === "all" || l.actorUid === selectedUid);
+  if (!targets.length) return toast("No logs to delete");
+  try {
+    for (let i = 0; i < targets.length; i += 400) {
+      const batch = writeBatch(db);
+      targets.slice(i, i + 400).forEach(l => batch.delete(doc(db, "activityLogs", l.id)));
+      await batch.commit();
+    }
+    toast(`Deleted ${targets.length} activity log(s)`);
+  } catch (err) {
+    toast("Delete failed: " + err.message);
+  }
 });
 
 applyLanguage();

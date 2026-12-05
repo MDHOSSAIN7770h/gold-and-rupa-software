@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#7dd3fc" />
   <title>GOLD AND RUPA TRADING — Cloud Asset Management</title>
-  <link rel="stylesheet" href="styles.css?v=3.8" />
+  <link rel="stylesheet" href="styles.css?v=3.9" />
 </head>
 <body>
   <!-- AUTHENTICATION GATE (AUTHORIZED USERS ONLY) -->
@@ -192,15 +192,17 @@
           </div>
         </div>
 
-        <!-- ADMIN ONLY PANEL BUTTON -->
+        <!-- ADMIN ONLY PANEL BUTTON (PASSWORD LOCKED) -->
         <button id="navAdminBtn" class="btn-left nav-btn" data-view="admin" type="button" hidden>
-          <span class="btn-icon">
+          <span class="btn-icon" id="adminLockIcon">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
           </span>
           <span class="btn-label" data-i18n="navAdmin">Admin Panel</span>
-          <span id="navCountUsers" class="btn-badge badge-amber">0</span>
+          <span id="adminLockBadge" class="btn-badge badge-amber">LOCKED</span>
+          <span id="navCountUsers" class="btn-badge" hidden>0</span>
         </button>
 
         <div class="nav-group-label" data-i18n="grpDivisions">TRADING DIVISIONS</div>
@@ -568,6 +570,7 @@
             <div class="action-row" style="margin-bottom:14px;">
               <button id="btnExportUserReport" class="btn-pill btn-pill-primary" type="button">Export User Report CSV</button>
               <button id="btnSeedSampleAssets" class="btn-pill btn-pill-outline" type="button">Load Sample Assets</button>
+              <button id="btnLockAdminPanel" class="btn-pill btn-pill-danger" type="button">Lock Admin Panel</button>
             </div>
             <p class="card-subtitle" style="line-height:1.5;">
               Disabling or deleting a user immediately revokes their Cloud Firestore access across all phones and PCs in real time.
@@ -593,10 +596,13 @@
               <h4 data-i18n="adminReportTitle">All User Activity Report (Live Audit Log)</h4>
               <p class="card-subtitle">Every login, asset add/edit/delete, service ticket, and user change</p>
             </div>
-            <div class="filter-group inline-group">
-              <select id="filterReportUser" aria-label="Filter report by user">
-                <option value="all">All Users</option>
-              </select>
+            <div class="action-row" style="align-items:center;">
+              <div class="filter-group inline-group">
+                <select id="filterReportUser" aria-label="Filter report by user">
+                  <option value="all">All Users</option>
+                </select>
+              </div>
+              <button id="btnClearActivityLogs" class="btn-pill btn-pill-danger" type="button">Delete Filtered Logs</button>
             </div>
           </div>
           <div id="adminReportTableWrap"></div>
@@ -1034,8 +1040,30 @@
     </div>
   </div>
 
+  <!-- MODAL: ADMIN PANEL PASSWORD LOCK -->
+  <div id="adminLockModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="adminLockTitle" hidden>
+    <div class="modal-card" style="max-width:420px;">
+      <div class="modal-header">
+        <h3 id="adminLockTitle">Admin Panel Locked</h3>
+        <button class="icon-btn" data-close="adminLockModal" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="adminLockForm" class="auth-form">
+        <p class="card-subtitle" style="margin:0 0 4px;">Enter the Admin security password to unlock the Admin Panel.</p>
+        <div class="field">
+          <label for="adminLockPassword">Admin Password *</label>
+          <input id="adminLockPassword" type="password" required autocomplete="off" placeholder="Enter password" />
+        </div>
+        <p id="adminLockError" class="auth-error" hidden></p>
+        <div class="modal-actions" style="margin-top:6px;">
+          <button class="btn-pill btn-pill-outline" data-close="adminLockModal" type="button">Cancel</button>
+          <button class="btn-pill btn-pill-primary" type="submit">Unlock Admin Panel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=3.8"></script>
+  <script type="module" src="app.js?v=3.9"></script>
 </body>
 </html>

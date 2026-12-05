@@ -353,24 +353,24 @@ service cloud.firestore {
       allow delete: if isAdmin() && userId != request.auth.uid;
     }
 
-    // Trading assets registry (active authenticated staff and admins)
+    // Trading assets registry (active staff/admins read/create/update; admin-only delete)
     match /assets/{assetId} {
       allow read: if isActiveUser();
       allow create: if isActiveUser() && isValidAsset(request.resource.data);
       allow update: if isActiveUser() &&
                        isValidAsset(request.resource.data) &&
                        request.resource.data.id == resource.data.id;
-      allow delete: if isActiveUser();
+      allow delete: if isAdmin();
     }
 
-    // Maintenance & service work orders (active authenticated staff and admins)
+    // Maintenance & service work orders (active staff/admins read/create/update; admin-only delete)
     match /maintenance/{ticketId} {
       allow read: if isActiveUser();
       allow create: if isActiveUser() && isValidMaintenanceTicket(request.resource.data);
       allow update: if isActiveUser() &&
                        isValidMaintenanceTicket(request.resource.data) &&
                        request.resource.data.id == resource.data.id;
-      allow delete: if isActiveUser();
+      allow delete: if isAdmin();
     }
 
     // Immutable audit trail (admin read/delete, active user append-only own actorUid)
@@ -381,14 +381,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Investor & PnL report entries keyed by mobileNo (active authenticated staff and admins)
+    // Investor & PnL report entries keyed by mobileNo (active staff/admins read/create/update; admin-only delete)
     match /reportEntries/{entryId} {
       allow read: if isActiveUser();
       allow create: if isActiveUser() && isValidReportEntry(request.resource.data);
       allow update: if isActiveUser() &&
                        isValidReportEntry(request.resource.data) &&
                        request.resource.data.id == resource.data.id;
-      allow delete: if isActiveUser();
+      allow delete: if isAdmin();
     }
 
     // ===============================================================
