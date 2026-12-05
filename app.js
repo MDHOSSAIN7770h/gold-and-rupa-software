@@ -61,6 +61,7 @@ const I18N = {
     navMaint: "Maintenance & Care",
     navValuation: "Valuation & Analytics",
     navAdmin: "Admin Panel",
+    navLocalBusiness: "LOCAL BUSINESS",
     actTicket: "Log Service Ticket",
     actCsv: "Export CSV Report",
     actBackup: "Cloud Backup JSON",
@@ -109,6 +110,7 @@ const I18N = {
     navMaint: "মেইনটেন্যান্স ও সার্ভিস",
     navValuation: "মূল্যায়ন ও অবচয়",
     navAdmin: "অ্যাডমিন প্যানেল",
+    navLocalBusiness: "লোকাল বিজনেস",
     actTicket: "সার্ভিস টিকেট খুলুন",
     actCsv: "CSV রিপোর্ট ডাউনলোড",
     actBackup: "ক্লাউড ব্যাকআপ JSON",
@@ -224,7 +226,8 @@ function applyLanguage() {
     inventory: dict.navRegistry,
     maintenance: dict.navMaint,
     valuation: dict.navValuation,
-    admin: dict.navAdmin
+    admin: dict.navAdmin,
+    "local-business": dict.navLocalBusiness
   };
   document.getElementById("pageHeading").textContent = viewTitles[currentView] || dict.navOverview;
 }
