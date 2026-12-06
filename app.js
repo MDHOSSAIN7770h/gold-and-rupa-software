@@ -38,6 +38,8 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 const PRIMARY_ADMIN_EMAIL = "mrahaman27@gmail.com";
+const INVESTOR_LIST_SHEET_URL = "https://docs.google.com/spreadsheets/d/1R_fGxpedxN-EGkv4qW2HuvMqKdU7ni89RsJlWcEkTYA/edit?usp=sharing";
+const BDT_TO_USD_RATE = 137;
 const LANG_KEY = "gold_and_rupa_lang_v1";
 const VIEW_KEY = "gold_and_rupa_view_v1";
 const REPORT_TYPE_KEY = "gold_and_rupa_report_type_v1";
@@ -185,6 +187,7 @@ let inventoryMode = window.innerWidth < 680 ? "cards" : "table";
 let currentAuthUser = null;
 let currentProfile = null;
 let adminPanelUnlocked = false;
+let pendingAdminAction = null;
 let bootstrapInProgress = false;
 let userLoggedOutExplicitly = false;
 let activeSyncUid = null;
@@ -227,9 +230,50 @@ async function verifyAdminLockPassword(input) {
   return hex === ADMIN_LOCK_HASH;
 }
 
+function fmtUsdPrecise(n) {
+  return "$" + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function isDecemberEntry(item) {
+  const d = String(item?.date || "");
+  const m = String(item?.month || "");
+  if (/^\d{4}-12(-|$)/.test(d) || /^\d{4}-12$/.test(m)) return true;
+  const ts = item?.createdAt;
+  if (ts && typeof ts.toDate === "function") return ts.toDate().getMonth() === 11;
+  if (ts && typeof ts.seconds === "number") return new Date(ts.seconds * 1000).getMonth() === 11;
+  return false;
+}
+
+function getDecemberBdtStats() {
+  const entries = [
+    ...state.reportEntries.filter(r => isDecemberEntry(r)),
+    ...state.assets
+      .filter(a => isDecemberEntry(a) && !state.reportEntries.some(r => r.id === "rep_" + a.id))
+      .map(a => ({
+        id: a.id,
+        mobileNo: a.mobileNo || a.custodian || "",
+        investorName: a.name || "",
+        sector: a.category || "",
+        date: a.date || "",
+        amountBdt: Number(a.amountBdt || 0),
+        amountUsd: Number(a.cost || 0),
+        reportType: "asset"
+      }))
+  ];
+  const totalBdt = entries.reduce((s, r) => s + Number(r.amountBdt || 0), 0);
+  const autoUsd = totalBdt / BDT_TO_USD_RATE;
+  const recordedUsd = entries.reduce((s, r) => s + Number(r.amountUsd ?? r.amount ?? 0), 0);
+  return { entries, totalBdt, autoUsd, recordedUsd };
+}
+
 function updateAdminLockUI() {
   const badge = document.getElementById("adminLockBadge");
   const countBadge = document.getElementById("navCountUsers");
+  const invSheetBtn = document.getElementById("navAdminInvestorListBtn");
+  const isAdmin = currentProfile?.role === "admin";
+  if (invSheetBtn) {
+    invSheetBtn.hidden = !isAdmin;
+  }
   if (!badge || !countBadge) return;
   if (adminPanelUnlocked) {
     badge.hidden = true;
@@ -388,37 +432,42 @@ function startCloudSync(user, profile) {
 
   const assetsRef = collection(db, "assets");
   unsubscribers.push(onSnapshot(assetsRef, snap => {
-    state.assets = snap.docs.map(d => d.data()).sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
+    state.assets = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
     renderAll();
   }, err => toast("Sync warning: " + err.message)));
 
   const maintRef = collection(db, "maintenance");
   unsubscribers.push(onSnapshot(maintRef, snap => {
-    state.maintenance = snap.docs.map(d => d.data()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    state.maintenance = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     renderAll();
   }, err => toast("Maint sync error: " + err.message)));
 
   const reportsRef = collection(db, "reportEntries");
   unsubscribers.push(onSnapshot(reportsRef, snap => {
-    state.reportEntries = snap.docs.map(d => d.data()).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    state.reportEntries = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
     renderReports();
     renderInvestorEntries();
+    if (currentProfile?.role === "admin") renderAdminPanel();
   }, () => {}));
 
   if (profile.role === "admin") {
     document.getElementById("navAdminBtn").hidden = false;
+    const invBtn = document.getElementById("navAdminInvestorListBtn");
+    if (invBtn) invBtn.hidden = false;
     updateAdminLockUI();
     unsubscribers.push(onSnapshot(collection(db, "users"), snap => {
-      state.users = snap.docs.map(d => d.data()).sort((a, b) => a.displayName.localeCompare(b.displayName));
+      state.users = snap.docs.map(d => ({ ...d.data(), uid: d.id })).sort((a, b) => String(a.displayName || "").localeCompare(String(b.displayName || "")));
       renderAdminPanel();
       document.getElementById("navCountUsers").textContent = state.users.length;
     }));
     unsubscribers.push(onSnapshot(collection(db, "activityLogs"), snap => {
-      state.activityLogs = snap.docs.map(d => d.data()).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      state.activityLogs = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
       renderAdminPanel();
-    }));
+    }, err => toast("Audit log sync error: " + err.message)));
   } else {
     document.getElementById("navAdminBtn").hidden = true;
+    const invBtn = document.getElementById("navAdminInvestorListBtn");
+    if (invBtn) invBtn.hidden = true;
     state.users = [];
     state.activityLogs = [];
     if (currentView === "admin") switchView("dashboard");
@@ -937,6 +986,30 @@ function renderAdminPanel() {
     <div class="kpi-card"><div class="kpi-label">Logged Events</div><div class="kpi-value" style="color:#0284c7;">${totalLogs}</div></div>
   `;
 
+  const decWrap = document.getElementById("adminDecSummaryWrap");
+  if (decWrap) {
+    const dec = getDecemberBdtStats();
+    decWrap.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+        <div class="kpi-card"><div class="kpi-label">December Entries</div><div class="kpi-value">${dec.entries.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total December BDT</div><div class="kpi-value" style="color:#92400e;">${fmtBdt(dec.totalBdt)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Auto USD (@ 137 BDT)</div><div class="kpi-value" style="color:#059669;">${fmtUsdPrecise(dec.autoUsd)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Recorded USD ($)</div><div class="kpi-value" style="color:#0284c7;">${fmtUsdPrecise(dec.recordedUsd)}</div></div>
+      </div>
+      ${dec.entries.length ? `<div class="table-scroll"><table>
+        <thead><tr><th>Date</th><th>Mobile No (PK)</th><th>Investor Name</th><th>Type</th><th>BDT (&#2547;)</th><th>Auto USD (@ 137)</th><th>Recorded USD ($)</th></tr></thead>
+        <tbody>${dec.entries.map(r => `<tr>
+          <td>${esc(r.date || "Dec")}</td>
+          <td><strong>${esc(r.mobileNo || "—")}</strong></td>
+          <td>${esc(r.investorName || r.name || "—")}</td>
+          <td><span class="pill-tag">${esc(String(r.reportType || "investment").toUpperCase())}</span></td>
+          <td><strong>${fmtBdt(r.amountBdt || 0)}</strong></td>
+          <td><strong style="color:#059669;">${fmtUsdPrecise(Number(r.amountBdt || 0) / BDT_TO_USD_RATE)}</strong></td>
+          <td>${fmtUsdPrecise(r.amountUsd ?? r.amount ?? 0)}</td>
+        </tr>`).join("")}</tbody></table></div>` : `<p style="margin:0;color:#64748b;">No December entries recorded yet.</p>`}
+    `;
+  }
+
   document.getElementById("adminUsersTableWrap").innerHTML = `<div class="table-scroll"><table>
     <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th><th>Added</th><th>Edited</th><th>Tickets</th><th>Actions</th></tr></thead>
     <tbody>${state.users.map(u => {
@@ -1076,8 +1149,14 @@ window.deleteActivityLog = async id => {
     toast("Only unlocked Admin can delete activity logs");
     return;
   }
+  if (!id) {
+    toast("Missing activity log ID");
+    return;
+  }
   try {
     await deleteDoc(doc(db, "activityLogs", id));
+    state.activityLogs = state.activityLogs.filter(x => x.id !== id);
+    renderAdminPanel();
     toast("Activity log deleted");
   } catch (err) {
     toast("Delete failed: " + err.message);
@@ -1238,6 +1317,14 @@ document.getElementById("btnAddAssetCategory")?.addEventListener("click", () => 
   toast("Category added: " + val);
 });
 
+document.getElementById("assetAmountBdt")?.addEventListener("input", e => {
+  const bdt = Number(e.target.value || 0);
+  const costEl = document.getElementById("assetCost");
+  if (costEl && e.target.value !== "") {
+    costEl.value = (bdt / BDT_TO_USD_RATE).toFixed(2);
+  }
+});
+
 document.getElementById("assetForm").addEventListener("submit", async e => {
   e.preventDefault();
   const editId = document.getElementById("assetEditId").value;
@@ -1245,7 +1332,8 @@ document.getElementById("assetForm").addEventListener("submit", async e => {
   const mobileNo = document.getElementById("assetMobileNo").value.trim().slice(0, 24);
   const email = document.getElementById("assetEmail").value.trim().toLowerCase();
   const amountBdt = Number(document.getElementById("assetAmountBdt").value || 0);
-  const amountUsd = Number(document.getElementById("assetCost").value || 0);
+  const rawUsd = Number(document.getElementById("assetCost").value || 0);
+  const amountUsd = rawUsd > 0 ? rawUsd : (amountBdt > 0 ? Number((amountBdt / BDT_TO_USD_RATE).toFixed(2)) : 0);
   const investorName = document.getElementById("assetName").value.trim().slice(0, 200);
   const category = document.getElementById("assetCategory").value;
   const dateStr = document.getElementById("assetDate").value || new Date().toISOString().slice(0, 10);
@@ -1869,6 +1957,24 @@ function fmtBdt(n) {
 
 function renderInvestorEntries() {
   syncKnownMobileDatalist();
+  const decBanner = document.getElementById("investorDecBanner");
+  if (decBanner) {
+    const dec = getDecemberBdtStats();
+    if (dec.entries.length) {
+      decBanner.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+          <div>
+            <strong style="color:#92400e;">December Entries Auto Counter (@ 137 BDT = 1 USD):</strong>
+            <span style="margin-left:8px;color:#0f172a;">${dec.entries.length} entries &bull; Total BDT: <strong>${fmtBdt(dec.totalBdt)}</strong> &rarr; Auto USD: <strong style="color:#059669;">${fmtUsdPrecise(dec.autoUsd)}</strong></span>
+          </div>
+          <span class="pill-tag">137 BDT = $1 USD</span>
+        </div>
+      `;
+      decBanner.hidden = false;
+    } else {
+      decBanner.hidden = true;
+    }
+  }
   const wrap = document.getElementById("investorTableWrap");
   if (!wrap) return;
   const rows = state.reportEntries.filter(r => r.reportType === "investment");
@@ -1879,11 +1985,15 @@ function renderInvestorEntries() {
   const isAdminUser = currentProfile?.role === "admin";
   wrap.innerHTML = `<div class="table-scroll"><table>
     <thead><tr><th>Mobile No (PK)</th><th>Name</th><th>Investment Sector</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Email</th><th>Date</th><th>Actions</th></tr></thead>
-    <tbody>${rows.map(r => `<tr>
+    <tbody>${rows.map(r => {
+      const bdtVal = Number(r.amountBdt || 0);
+      const isDec = isDecemberEntry(r);
+      const autoUsdHtml = isDec && bdtVal > 0 ? `<div style="font-size:11px;color:#059669;font-weight:700;">@137 = ${fmtUsdPrecise(bdtVal / BDT_TO_USD_RATE)}</div>` : "";
+      return `<tr>
       <td><strong>${esc(r.mobileNo)}</strong></td>
       <td>${esc(r.investorName)}</td>
       <td>${esc(r.sector || "—")}</td>
-      <td><strong>${fmtBdt(r.amountBdt || 0)}</strong></td>
+      <td><strong>${fmtBdt(bdtVal)}</strong>${autoUsdHtml}</td>
       <td><strong style="color:#0284c7;">${fmtMoney(r.amountUsd ?? r.amount ?? 0)}</strong></td>
       <td>${esc(r.email || "—")}</td>
       <td>${esc(r.date || "")}</td>
@@ -1893,7 +2003,8 @@ function renderInvestorEntries() {
         <button class="mini-btn" onclick="printInvestorRow('${esc(r.id)}')">Print</button>
         ${isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteReportEntry('${esc(r.id)}')">Del</button>` : ""}
       </div></td>
-    </tr>`).join("")}</tbody></table></div>`;
+    </tr>`;
+    }).join("")}</tbody></table></div>`;
 }
 
 function resetInvestorFormEditState() {
@@ -1964,13 +2075,22 @@ window.printInvestorRow = id => {
   document.getElementById("detailModal").hidden = false;
 };
 
+document.getElementById("invAmountBdt")?.addEventListener("input", e => {
+  const bdt = Number(e.target.value || 0);
+  const usdEl = document.getElementById("invAmountUsd");
+  if (usdEl && e.target.value !== "") {
+    usdEl.value = (bdt / BDT_TO_USD_RATE).toFixed(2);
+  }
+});
+
 document.getElementById("investorEntryForm")?.addEventListener("submit", async e => {
   e.preventDefault();
   const editId = document.getElementById("invEditId")?.value || "";
   const docId = editId || "inv_" + Date.now();
   const existing = editId ? state.reportEntries.find(x => x.id === editId) : null;
   const amountBdt = Number(document.getElementById("invAmountBdt").value || 0);
-  const amountUsd = Number(document.getElementById("invAmountUsd").value || 0);
+  const rawUsd = Number(document.getElementById("invAmountUsd").value || 0);
+  const amountUsd = rawUsd > 0 ? rawUsd : (amountBdt > 0 ? Number((amountBdt / BDT_TO_USD_RATE).toFixed(2)) : 0);
   const mobileNo = document.getElementById("invMobileNo").value.trim().slice(0, 24);
   const investorName = document.getElementById("invName").value.trim().slice(0, 120);
   const sector = document.getElementById("invSector").value;
@@ -2048,6 +2168,23 @@ document.getElementById("btnInvestorPrint")?.addEventListener("click", () => {
   window.print();
 });
 
+document.getElementById("navAdminInvestorListBtn")?.addEventListener("click", e => {
+  if (currentProfile?.role !== "admin") {
+    e.preventDefault();
+    toast("Admin access required");
+    return;
+  }
+  if (!adminPanelUnlocked) {
+    e.preventDefault();
+    pendingAdminAction = "openInvestorSheet";
+    document.getElementById("adminLockError").hidden = true;
+    document.getElementById("adminLockForm").reset();
+    document.getElementById("adminLockModal").hidden = false;
+    closeDrawer();
+    setTimeout(() => document.getElementById("adminLockPassword").focus(), 50);
+  }
+});
+
 document.getElementById("adminLockForm")?.addEventListener("submit", async e => {
   e.preventDefault();
   const errEl = document.getElementById("adminLockError");
@@ -2063,7 +2200,12 @@ document.getElementById("adminLockForm")?.addEventListener("submit", async e => 
   updateAdminLockUI();
   document.getElementById("adminLockModal").hidden = true;
   document.getElementById("adminLockForm").reset();
+  const nextAct = pendingAdminAction;
+  pendingAdminAction = null;
   switchView("admin");
+  if (nextAct === "openInvestorSheet") {
+    window.open(INVESTOR_LIST_SHEET_URL, "_blank", "noopener,noreferrer");
+  }
   toast("Admin Panel unlocked");
 });
 
@@ -2077,7 +2219,7 @@ document.getElementById("btnLockAdminPanel")?.addEventListener("click", () => {
 document.getElementById("btnClearActivityLogs")?.addEventListener("click", async () => {
   if (currentProfile?.role !== "admin" || !adminPanelUnlocked) return;
   const selectedUid = document.getElementById("filterReportUser")?.value || "all";
-  const targets = state.activityLogs.filter(l => selectedUid === "all" || l.actorUid === selectedUid);
+  const targets = state.activityLogs.filter(l => (selectedUid === "all" || l.actorUid === selectedUid) && l.id);
   if (!targets.length) return toast("No logs to delete");
   try {
     for (let i = 0; i < targets.length; i += 400) {
@@ -2085,6 +2227,9 @@ document.getElementById("btnClearActivityLogs")?.addEventListener("click", async
       targets.slice(i, i + 400).forEach(l => batch.delete(doc(db, "activityLogs", l.id)));
       await batch.commit();
     }
+    const deletedIds = new Set(targets.map(t => t.id));
+    state.activityLogs = state.activityLogs.filter(l => !deletedIds.has(l.id));
+    renderAdminPanel();
     toast(`Deleted ${targets.length} activity log(s)`);
   } catch (err) {
     toast("Delete failed: " + err.message);
