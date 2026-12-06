@@ -1321,7 +1321,8 @@ const REPORT_TITLES = {
   investment: "1. Investment Report (PK: Mobile No)",
   pnl: "2. Monthly Profit & Loss (PK: Mobile No)",
   payment: "3. Payment Report (PK: Mobile No)",
-  distribution: "4. Profit Distribution (PK: Mobile No)"
+  distribution: "4. Profit Distribution (PK: Mobile No)",
+  deposit: "5. Deposit Amount (PK: Mobile No)"
 };
 
 function openReportType(type) {
@@ -1367,6 +1368,7 @@ function renderReports() {
     <div class="kpi-card"><div class="kpi-label">Monthly Profit &amp; Loss</div><div class="kpi-value" style="color:${sumByType("pnl") >= 0 ? "#059669" : "#dc2626"};">${fmtMoney(sumByType("pnl"))}</div></div>
     <div class="kpi-card"><div class="kpi-label">Total Payments</div><div class="kpi-value">${fmtMoney(sumByType("payment"))}</div></div>
     <div class="kpi-card"><div class="kpi-label">Profit Distributed</div><div class="kpi-value" style="color:#d97706;">${fmtMoney(sumByType("distribution"))}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Total Deposit</div><div class="kpi-value" style="color:#0369a1;">${fmtMoney(sumByType("deposit"))}</div></div>
   `;
 
   const rows = scopedAllTypes.filter(r => r.reportType === currentReportType);
@@ -1403,6 +1405,14 @@ function renderReports() {
       <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.date)}</td>
       <td>${esc(r.paymentMethod || "—")}</td><td><strong>${fmtMoney(r.amount)}</strong></td>
       <td><span class="status-chip ${r.status === "Paid" ? "st-active" : "st-maint"}">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
+      <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
+    </tr>`).join("");
+  } else if (currentReportType === "deposit") {
+    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Date</th><th>Method</th><th>Deposit Amount</th><th>Status</th><th>Reference</th><th>Actions</th>";
+    body = rows.map(r => `<tr>
+      <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.date)}</td>
+      <td>${esc(r.paymentMethod || "—")}</td><td><strong style="color:#0369a1;">${fmtMoney(r.amount)}</strong></td>
+      <td><span class="status-chip st-active">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
       <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
     </tr>`).join("");
   } else {

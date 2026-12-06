@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#7dd3fc" />
   <title>GOLD AND RUPA TRADING — Cloud Asset Management</title>
-  <link rel="stylesheet" href="styles.css?v=3.9" />
+  <link rel="stylesheet" href="styles.css?v=4.0" />
 </head>
 <body>
   <!-- AUTHENTICATION GATE (AUTHORIZED USERS ONLY) -->
@@ -189,6 +189,7 @@
             <button class="btn-left nav-sub-btn" data-report="pnl" type="button">2. Monthly Profit &amp; Loss</button>
             <button class="btn-left nav-sub-btn" data-report="payment" type="button">3. Payment Report</button>
             <button class="btn-left nav-sub-btn" data-report="distribution" type="button">4. Profit Distribution</button>
+            <button class="btn-left nav-sub-btn" data-report="deposit" type="button">5. Deposit Amount</button>
           </div>
         </div>
 
@@ -703,7 +704,7 @@
             <div>
               <div class="hero-badge" style="margin-bottom:8px;">PRIMARY KEY: MOBILE NO</div>
               <h3 id="reportActiveHeading" style="margin:0;">Investment Report</h3>
-              <p class="card-subtitle">All 4 reports are linked by Investor <strong>Mobile No (Primary Key)</strong> with live Cloud Firestore sync.</p>
+              <p class="card-subtitle">All 5 reports are linked by Investor <strong>Mobile No (Primary Key)</strong> with live Cloud Firestore sync.</p>
             </div>
             <div class="action-row">
               <button id="btnAddReportEntry" class="btn-pill btn-pill-primary" type="button">+ Add Entry (Mobile No)</button>
@@ -727,11 +728,12 @@
               <button class="toggle-btn report-tab-btn" data-report-tab="pnl" type="button">Profit &amp; Loss</button>
               <button class="toggle-btn report-tab-btn" data-report-tab="payment" type="button">Payment</button>
               <button class="toggle-btn report-tab-btn" data-report-tab="distribution" type="button">Distribution</button>
+              <button class="toggle-btn report-tab-btn" data-report-tab="deposit" type="button">Deposit</button>
             </div>
           </div>
         </div>
 
-        <div class="kpi-grid" id="reportKpiGrid"></div>
+        <div class="kpi-grid" id="reportKpiGrid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));"></div>
 
         <article class="surface-card">
           <div id="reportTableWrap"></div>
@@ -954,6 +956,7 @@
               <option value="pnl">2. Monthly Profit &amp; Loss</option>
               <option value="payment">3. Payment Report</option>
               <option value="distribution">4. Profit Distribution</option>
+              <option value="deposit">5. Deposit Amount</option>
             </select>
           </div>
           <div class="field">
@@ -1064,6 +1067,6 @@
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=3.9"></script>
+  <script type="module" src="app.js?v=4.0"></script>
 </body>
 </html>

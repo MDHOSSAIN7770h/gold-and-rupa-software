@@ -82,7 +82,7 @@ rules_version = '2';
 // Fields:
 //   - id: string (required, immutable, 1..128 chars)
 //   - mobileNo: string (required, Primary Key = Mobile No, 6..24 chars)
-//   - reportType: string (required, enum: ['investment', 'pnl', 'payment', 'distribution'])
+//   - reportType: string (required, enum: ['investment', 'pnl', 'payment', 'distribution', 'deposit'])
 //   - investorName: string (required, 1..120 chars)
 //   - amount: number (required, -1000000000..1000000000)
 //   - amountBdt: number (optional, 0..100000000000)
@@ -289,7 +289,7 @@ service cloud.firestore {
              hasRequiredFields(data, ['id', 'mobileNo', 'reportType', 'investorName', 'amount', 'date', 'status']) &&
              isValidBoundedString(data.id, 1, 128) &&
              isValidBoundedString(data.mobileNo, 6, 24) &&
-             data.reportType in ['investment', 'pnl', 'payment', 'distribution'] &&
+             data.reportType in ['investment', 'pnl', 'payment', 'distribution', 'deposit'] &&
              isValidBoundedString(data.investorName, 1, 120) &&
              data.amount is number &&
              data.amount >= -1000000000 &&
