@@ -989,4 +989,61 @@ body.dark-theme svg text[fill="#475569"] {
   fill: #e2e8f0;
 }
 
+/* HOME PAGE COMMUNITY JOIN LINKS (TELEGRAM SIGNAL GROUP + WHATSAPP) */
+.community-join-card {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.community-join-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.btn-join-telegram,
+.btn-join-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  text-decoration: none;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.btn-join-telegram {
+  background: linear-gradient(135deg, #0284c7, #0088cc);
+}
+.btn-join-whatsapp {
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+}
+.btn-join-telegram:hover,
+.btn-join-whatsapp:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.2);
+}
+.auth-community-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+}
+.auth-community-row .btn-join-telegram,
+.auth-community-row .btn-join-whatsapp {
+  flex: 1 1 140px;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+
 
