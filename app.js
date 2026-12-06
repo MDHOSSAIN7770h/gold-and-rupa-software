@@ -445,9 +445,7 @@ function startCloudSync(user, profile) {
   const reportsRef = collection(db, "reportEntries");
   unsubscribers.push(onSnapshot(reportsRef, snap => {
     state.reportEntries = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-    renderReports();
-    renderInvestorEntries();
-    if (currentProfile?.role === "admin") renderAdminPanel();
+    renderAll();
   }, () => {}));
 
   if (profile.role === "admin") {
@@ -685,9 +683,49 @@ document.getElementById("bootstrapForm").addEventListener("submit", async e => {
   }
 });
 
+function getRowEffectiveUsd(item) {
+  const rawUsd = Number(item?.cost ?? item?.amountUsd ?? item?.amount ?? 0);
+  const bdt = Number(item?.amountBdt || 0);
+  if (rawUsd > 0) return rawUsd;
+  if (bdt > 0) return Number((bdt / BDT_TO_USD_RATE).toFixed(2));
+  return 0;
+}
+
+function getUnifiedAssets() {
+  const fromAssets = state.assets.map(a => ({
+    ...a,
+    cost: getRowEffectiveUsd(a),
+    amountBdt: Number(a.amountBdt || 0),
+    _source: "assets"
+  }));
+  const extraInvestors = state.reportEntries
+    .filter(r => r.reportType === "investment" && !state.assets.some(a => a.id === r.id || "rep_" + a.id === r.id))
+    .map(r => ({
+      id: r.id,
+      tag: r.reference || ("INV-" + String(r.id).slice(-4).toUpperCase()),
+      name: r.investorName || "Investor",
+      category: r.sector || "Gold Trading",
+      status: r.status || "Active",
+      cost: getRowEffectiveUsd(r),
+      amountBdt: Number(r.amountBdt || 0),
+      mobileNo: r.mobileNo || "",
+      email: r.email || "",
+      date: r.date || "",
+      life: 5,
+      location: r.sector || "Investment",
+      custodian: r.mobileNo || "",
+      notes: r.reference || "",
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      _source: "reportEntries"
+    }));
+  return [...fromAssets, ...extraInvestors];
+}
+
 // RENDERING FUNCTIONS
 function renderAll() {
-  document.getElementById("navCountAssets").textContent = state.assets.length;
+  const unified = getUnifiedAssets();
+  document.getElementById("navCountAssets").textContent = unified.length;
   const maintBadge = document.getElementById("navCountMaint");
   if (maintBadge) maintBadge.textContent = state.maintenance.filter(m => m.status !== "Completed").length;
   renderDashboard();
@@ -700,16 +738,17 @@ function renderAll() {
 }
 
 function renderDashboard() {
-  const totalCost = state.assets.reduce((s, a) => s + Number(a.cost || 0), 0);
-  const totalBook = state.assets.reduce((s, a) => s + calcBookValue(a), 0);
-  const activeCount = state.assets.filter(a => a.status === "Active").length;
+  const unifiedAssets = getUnifiedAssets();
+  const totalCost = unifiedAssets.reduce((s, a) => s + getRowEffectiveUsd(a), 0);
+  const totalBook = unifiedAssets.reduce((s, a) => s + calcBookValue(a), 0);
+  const activeCount = unifiedAssets.filter(a => a.status === "Active").length;
   const openTickets = state.maintenance.filter(m => m.status !== "Completed").length;
 
   document.getElementById("kpiGrid").innerHTML = `
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Total Acquisition</span><span class="pill-tag">Cost</span></div>
       <div class="kpi-value">${fmtMoney(totalCost)}</div>
-      <div class="kpi-foot">${state.assets.length} cloud-synced assets</div>
+      <div class="kpi-foot">${unifiedAssets.length} cloud-synced assets &amp; investors</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Net Book Value</span><span class="pill-tag">Book</span></div>
@@ -719,7 +758,7 @@ function renderDashboard() {
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Active Deployment</span><span class="pill-tag">Live</span></div>
       <div class="kpi-value" style="color:#059669;">${activeCount}</div>
-      <div class="kpi-foot">${Math.round((activeCount / Math.max(1, state.assets.length)) * 100)}% operational readiness</div>
+      <div class="kpi-foot">${Math.round((activeCount / Math.max(1, unifiedAssets.length)) * 100)}% operational readiness</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Service Queue</span><span class="pill-tag">Care</span></div>
@@ -790,7 +829,7 @@ function renderDashboard() {
 
   const palette = ["#0284c7", "#f59e0b", "#059669", "#38bdf8", "#6366f1", "#ec4899"];
   const byCat = {};
-  state.assets.forEach(a => byCat[a.category] = (byCat[a.category] || 0) + Number(a.cost || 0));
+  unifiedAssets.forEach(a => byCat[a.category] = (byCat[a.category] || 0) + getRowEffectiveUsd(a));
   const entries = Object.entries(byCat);
   const sum = entries.reduce((s, [, v]) => s + v, 0) || 1;
   let offset = 0;
@@ -805,7 +844,7 @@ function renderDashboard() {
   document.getElementById("categoryDonutWrap").innerHTML = `
     <svg viewBox="0 0 150 150" width="155" height="155" aria-label="Category allocation donut">
       ${rings}
-      <text x="75" y="72" text-anchor="middle" font-size="15" font-weight="800" fill="#0f172a">${state.assets.length}</text>
+      <text x="75" y="72" text-anchor="middle" font-size="15" font-weight="800" fill="#0f172a">${unifiedAssets.length}</text>
       <text x="75" y="88" text-anchor="middle" font-size="10.5" font-weight="700" fill="#64748b">ASSETS</text>
     </svg>
     <div class="legend-list">
@@ -817,14 +856,14 @@ function renderDashboard() {
     </div>
   `;
 
-  document.getElementById("recentAssetsList").innerHTML = state.assets.slice(0, 4).map(a => `
+  document.getElementById("recentAssetsList").innerHTML = unifiedAssets.slice(0, 4).map(a => `
     <div class="compact-item">
       <div><strong>${esc(a.name)}</strong><div style="font-size:12px;color:#64748b;">${esc(a.tag)} &bull; ${esc(a.location)}</div></div>
-      <strong>${fmtMoney(a.cost)}</strong>
+      <strong>${fmtMoney(getRowEffectiveUsd(a))}</strong>
     </div>`).join("") || "<p>No assets registered yet.</p>";
 
   document.getElementById("priorityMaintList").innerHTML = state.maintenance.slice(0, 4).map(m => {
-    const asset = state.assets.find(a => a.id === m.assetId);
+    const asset = unifiedAssets.find(a => a.id === m.assetId);
     return `<div class="compact-item">
       <div><strong>${esc(asset ? asset.name : "Asset")}</strong><div style="font-size:12px;color:#64748b;">${esc(m.type)} &bull; ${esc(m.date)}</div></div>
       <span class="status-chip ${m.status === "Completed" ? "st-active" : "st-maint"}">${esc(m.status)}</span>
@@ -832,21 +871,42 @@ function renderDashboard() {
   }).join("") || "<p>No pending maintenance.</p>";
 }
 
+function syncInventoryCategoryFilter(unifiedList) {
+  const sel = document.getElementById("filterCategory");
+  if (!sel) return;
+  const prev = sel.value || "all";
+  const cats = [...new Set([
+    "Gold Trading",
+    "Rupa Trading",
+    "Oil Trading",
+    "Software Development and Selling",
+    "Online Business & Commodity Trading",
+    "Academic Courses Development and Selling",
+    "Land Selling and Flat Share Selling",
+    "Agri",
+    ...unifiedList.map(a => a.category).filter(Boolean)
+  ])];
+  sel.innerHTML = `<option value="all">All Categories</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  sel.value = prev === "all" || cats.includes(prev) ? prev : "all";
+}
+
 function getFilteredAssets() {
+  const unified = getUnifiedAssets();
+  syncInventoryCategoryFilter(unified);
   const q = document.getElementById("globalSearch").value.trim().toLowerCase();
   const cat = document.getElementById("filterCategory").value;
   const st = document.getElementById("filterStatus").value;
   const sort = document.getElementById("sortAssets").value;
 
-  const list = state.assets.filter(a =>
+  const list = unified.filter(a =>
     (cat === "all" || a.category === cat) &&
     (st === "all" || a.status === st) &&
     (!q || [a.name, a.tag, a.custodian, a.location, a.category, a.mobileNo, a.email].some(v => (v || "").toLowerCase().includes(q)))
   );
 
-  if (sort === "value-desc") list.sort((a, b) => Number(b.cost) - Number(a.cost));
-  else if (sort === "value-asc") list.sort((a, b) => Number(a.cost) - Number(b.cost));
-  else if (sort === "name-asc") list.sort((a, b) => a.name.localeCompare(b.name));
+  if (sort === "value-desc") list.sort((a, b) => getRowEffectiveUsd(b) - getRowEffectiveUsd(a));
+  else if (sort === "value-asc") list.sort((a, b) => getRowEffectiveUsd(a) - getRowEffectiveUsd(b));
+  else if (sort === "name-asc") list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
   return list;
 }
 
@@ -854,7 +914,52 @@ function renderInventory() {
   document.getElementById("btnModeTable").classList.toggle("active", inventoryMode === "table");
   document.getElementById("btnModeCards").classList.toggle("active", inventoryMode === "cards");
 
+  const allUnified = getUnifiedAssets();
   const list = getFilteredAssets();
+
+  // Auto-calculate Investor Amounts from Asset Registry Data
+  const totalBdt = list.reduce((s, a) => s + Number(a.amountBdt || 0), 0);
+  const totalUsd = list.reduce((s, a) => s + getRowEffectiveUsd(a), 0);
+  const autoUsdAt137 = totalBdt / BDT_TO_USD_RATE;
+  const uniquePks = new Set(list.map(a => normalizeMobile(a.mobileNo || a.custodian)).filter(Boolean)).size;
+
+  const pkTotals = new Map();
+  allUnified.forEach(a => {
+    const pk = normalizeMobile(a.mobileNo || a.custodian);
+    if (!pk) return;
+    const prev = pkTotals.get(pk) || { bdt: 0, usd: 0, count: 0 };
+    prev.bdt += Number(a.amountBdt || 0);
+    prev.usd += getRowEffectiveUsd(a);
+    prev.count += 1;
+    pkTotals.set(pk, prev);
+  });
+
+  const kpiWrap = document.getElementById("inventoryKpiGrid");
+  if (kpiWrap) {
+    kpiWrap.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">Asset Registry Entries</span><span class="pill-tag">Count</span></div>
+        <div class="kpi-value">${list.length}</div>
+        <div class="kpi-foot">of ${allUnified.length} total cloud entries</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">Unique Investors (PK)</span><span class="pill-tag">Mobile</span></div>
+        <div class="kpi-value" style="color:#0369a1;">${uniquePks}</div>
+        <div class="kpi-foot">Linked via Mobile No (Primary Key)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">Total Investor BDT</span><span class="pill-tag">BDT</span></div>
+        <div class="kpi-value" style="color:#92400e;">${fmtBdt(totalBdt)}</div>
+        <div class="kpi-foot">@ ${BDT_TO_USD_RATE} BDT = ${fmtUsdPrecise(autoUsdAt137)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">Calculated Investor USD</span><span class="pill-tag">Auto</span></div>
+        <div class="kpi-value" style="color:#059669;">${fmtUsdPrecise(totalUsd)}</div>
+        <div class="kpi-foot">Auto-summed from Asset Registry</div>
+      </div>
+    `;
+  }
+
   const wrap = document.getElementById("inventoryContainer");
   if (!list.length) {
     wrap.innerHTML = `<p style="text-align:center;padding:24px;color:#64748b;">No assets match your current filters.</p>`;
@@ -863,41 +968,63 @@ function renderInventory() {
 
   if (inventoryMode === "cards") {
     const isAdminUser = currentProfile?.role === "admin";
-    wrap.innerHTML = `<div class="cards-grid">${list.map(a => `
+    wrap.innerHTML = `<div class="cards-grid">${list.map(a => {
+      const rowUsd = getRowEffectiveUsd(a);
+      const pk = normalizeMobile(a.mobileNo || a.custodian);
+      const pkSum = pk ? pkTotals.get(pk) : null;
+      return `
       <div class="asset-tile">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <small style="font-weight:800;color:#0284c7;">${esc(a.tag)}</small>
           <span class="status-chip ${statusClass(a.status)}">${esc(a.status)}</span>
         </div>
         <strong>${esc(a.name)}</strong>
-        <div style="font-size:12.5px;color:#64748b;">${esc(a.category)} &bull; ${esc(a.location)}<br/>Mobile: ${esc(a.mobileNo || a.custodian || "—")}</div>
+        <div style="font-size:12.5px;color:#64748b;">${esc(a.category)} &bull; Mobile PK: ${esc(a.mobileNo || a.custodian || "—")}<br/>BDT: ${fmtBdt(a.amountBdt || 0)}${pkSum && pkSum.count > 1 ? ` &bull; Investor Total: ${fmtUsdPrecise(pkSum.usd)}` : ""}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
-          <strong>${fmtMoney(a.cost)}</strong>
+          <strong>${fmtUsdPrecise(rowUsd)}</strong>
           <div class="action-row">
             <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
             <button class="mini-btn" onclick="openEdit('${esc(a.id)}')">Edit</button>
             ${isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteAsset('${esc(a.id)}')">Del</button>` : ""}
           </div>
         </div>
-      </div>`).join("")}</div>`;
+      </div>`;
+    }).join("")}</div>`;
   } else {
     const isAdminUser = currentProfile?.role === "admin";
     wrap.innerHTML = `<div class="table-scroll"><table>
-      <thead><tr><th>Tag</th><th>Name</th><th>Category</th><th>Mobile No</th><th>Email</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Actions</th></tr></thead>
-      <tbody>${list.map(a => `<tr>
+      <thead><tr><th>Tag</th><th>Name</th><th>Category</th><th>Mobile No (PK)</th><th>Email</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Investor Total (PK)</th><th>Actions</th></tr></thead>
+      <tbody>${list.map(a => {
+        const bdtVal = Number(a.amountBdt || 0);
+        const rowUsd = getRowEffectiveUsd(a);
+        const pk = normalizeMobile(a.mobileNo || a.custodian);
+        const pkSum = pk ? pkTotals.get(pk) : null;
+        return `<tr>
         <td><strong>${esc(a.tag)}</strong></td>
         <td>${esc(a.name)}</td>
         <td>${esc(a.category)}</td>
         <td>${esc(a.mobileNo || a.custodian || "—")}</td>
         <td>${esc(a.email || "—")}</td>
-        <td>${a.amountBdt ? fmtBdt(a.amountBdt) : "—"}</td>
-        <td><strong>${fmtMoney(a.cost)}</strong></td>
+        <td>${bdtVal ? fmtBdt(bdtVal) : "—"}</td>
+        <td><strong style="color:#0284c7;">${fmtUsdPrecise(rowUsd)}</strong></td>
+        <td><strong style="color:#059669;">${pkSum ? fmtUsdPrecise(pkSum.usd) : fmtUsdPrecise(rowUsd)}</strong></td>
         <td><div class="action-row">
           <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
           <button class="mini-btn" onclick="openEdit('${esc(a.id)}')">Edit</button>
           ${isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteAsset('${esc(a.id)}')">Del</button>` : ""}
         </div></td>
-      </tr>`).join("")}</tbody></table></div>`;
+      </tr>`;
+      }).join("")}</tbody>
+      <tfoot>
+        <tr style="background:#f0f9ff;font-weight:800;border-top:2px solid #bae6fd;">
+          <td colspan="5">AUTO TOTAL (Asset Registry &rarr; Investor Amount &bull; ${list.length} entries)</td>
+          <td style="color:#92400e;">${fmtBdt(totalBdt)}</td>
+          <td style="color:#0284c7;">${fmtUsdPrecise(totalUsd)}</td>
+          <td style="color:#059669;">${uniquePks} Investor(s)</td>
+          <td></td>
+        </tr>
+      </tfoot>
+      </table></div>`;
   }
 }
 
@@ -1055,7 +1182,7 @@ function renderAdminPanel() {
 
 // GLOBAL ACTION HANDLERS (CALLED FROM INLINE ONCLICK)
 window.openDetail = id => {
-  const a = state.assets.find(x => x.id === id);
+  const a = getUnifiedAssets().find(x => x.id === id);
   if (!a) return;
   document.getElementById("detailModalBody").innerHTML = `
     <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center;">
@@ -1112,7 +1239,7 @@ function syncAssetCategoryOptions(selectedVal = "") {
 }
 
 window.openEdit = id => {
-  const a = state.assets.find(x => x.id === id);
+  const a = getUnifiedAssets().find(x => x.id === id);
   if (!a) return;
   document.getElementById("assetModalTitle").textContent = "Edit Investor / Asset";
   document.getElementById("assetEditId").value = a.id;
@@ -1120,7 +1247,7 @@ window.openEdit = id => {
   document.getElementById("assetMobileNo").value = a.mobileNo || a.custodian || "";
   document.getElementById("assetEmail").value = a.email || "";
   document.getElementById("assetAmountBdt").value = a.amountBdt ?? 0;
-  document.getElementById("assetCost").value = a.cost ?? 0;
+  document.getElementById("assetCost").value = getRowEffectiveUsd(a);
   syncAssetCategoryOptions(a.category);
   document.getElementById("assetTag").value = a.tag || "";
   document.getElementById("assetStatus").value = a.status || "Active";
@@ -1134,11 +1261,17 @@ window.deleteAsset = async id => {
     toast("Only Admin can delete");
     return;
   }
-  const a = state.assets.find(x => x.id === id);
+  const a = getUnifiedAssets().find(x => x.id === id);
   try {
-    await deleteDoc(doc(db, "assets", id));
+    if (state.assets.some(x => x.id === id)) {
+      await deleteDoc(doc(db, "assets", id));
+    }
+    const repId = state.reportEntries.some(r => r.id === id) ? id : ("rep_" + id);
+    if (state.reportEntries.some(r => r.id === repId)) {
+      await deleteDoc(doc(db, "reportEntries", repId));
+    }
     await logActivity("ASSET_DELETE", "assets", id, `Deleted ${a ? a.tag + " " + a.name : id}`);
-    toast("Asset deleted from cloud");
+    toast("Deleted from cloud");
   } catch (err) {
     toast("Error: " + err.message);
   }
@@ -1359,8 +1492,17 @@ document.getElementById("assetForm").addEventListener("submit", async e => {
   };
   try {
     if (editId) {
-      await updateDoc(doc(db, "assets", docId), payload);
-      const repId = "rep_" + docId;
+      if (state.assets.some(a => a.id === docId)) {
+        await updateDoc(doc(db, "assets", docId), payload);
+      } else {
+        await setDoc(doc(db, "assets", docId), {
+          ...payload,
+          createdAt: serverTimestamp(),
+          createdByUid: currentAuthUser.uid,
+          createdByName: currentProfile.displayName
+        });
+      }
+      const repId = state.reportEntries.some(r => r.id === docId) ? docId : ("rep_" + docId);
       if (state.reportEntries.some(r => r.id === repId)) {
         await updateDoc(doc(db, "reportEntries", repId), {
           mobileNo,
@@ -1820,6 +1962,10 @@ window.deleteReportEntry = async id => {
   const r = state.reportEntries.find(x => x.id === id);
   try {
     await deleteDoc(doc(db, "reportEntries", id));
+    const linkedAssetId = id.startsWith("rep_") ? id.slice(4) : id;
+    if (state.assets.some(a => a.id === linkedAssetId)) {
+      await deleteDoc(doc(db, "assets", linkedAssetId));
+    }
     await logActivity("REPORT_DELETE", "reportEntries", id, `Deleted ${r?.reportType} entry for Mobile ${r?.mobileNo}`);
     toast("Report entry deleted");
   } catch (err) {
@@ -2132,6 +2278,21 @@ document.getElementById("investorEntryForm")?.addEventListener("submit", async e
             updatedByName: currentProfile.displayName
           });
         }
+      } else if (state.assets.some(a => a.id === docId)) {
+        await updateDoc(doc(db, "assets", docId), {
+          name: investorName,
+          category: sector,
+          location: sector,
+          mobileNo,
+          custodian: mobileNo,
+          email,
+          amountBdt,
+          cost: amountUsd,
+          notes: email ? `BDT ${amountBdt} | Email: ${email}` : `BDT ${amountBdt}`,
+          updatedAt: serverTimestamp(),
+          updatedByUid: currentAuthUser.uid,
+          updatedByName: currentProfile.displayName
+        });
       }
       await logActivity("INVESTOR_EDIT", "reportEntries", docId, `Updated investor ${investorName} (${mobileNo}) — ${sector}: BDT ${amountBdt} / USD ${amountUsd}`);
       resetInvestorFormEditState();
@@ -2142,6 +2303,28 @@ document.getElementById("investorEntryForm")?.addEventListener("submit", async e
         createdAt: serverTimestamp(),
         createdByUid: currentAuthUser.uid,
         createdByName: currentProfile.displayName
+      });
+      await setDoc(doc(db, "assets", docId), {
+        id: docId,
+        tag: "INV-" + String(docId).slice(-4).toUpperCase(),
+        name: investorName,
+        category: sector,
+        status: "Active",
+        cost: amountUsd,
+        amountBdt,
+        mobileNo,
+        email,
+        date: payload.date,
+        life: 5,
+        location: sector,
+        custodian: mobileNo,
+        notes: email ? `BDT ${amountBdt} | Email: ${email}` : `BDT ${amountBdt}`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdByUid: currentAuthUser.uid,
+        createdByName: currentProfile.displayName,
+        updatedByUid: currentAuthUser.uid,
+        updatedByName: currentProfile.displayName
       });
       await logActivity("INVESTOR_ADD", "reportEntries", docId, `Investor ${investorName} (${mobileNo}) — ${sector}: BDT ${amountBdt} / USD ${amountUsd}`);
       resetInvestorFormEditState();
