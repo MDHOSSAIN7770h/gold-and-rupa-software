@@ -236,10 +236,31 @@ function fmtUsdPrecise(n) {
   return "$" + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function getActiveExchangeRate() {
+  const latest = state.executiveOverview.length ? state.executiveOverview[state.executiveOverview.length - 1] : null;
+  const r = Number(latest?.rateUsdToBdt || BDT_TO_USD_RATE);
+  return r > 0 ? r : BDT_TO_USD_RATE;
+}
+
+function getBdtAndUsdForRecord(item) {
+  const rate = getActiveExchangeRate();
+  const rawBdt = Number(item?.amountBdt || 0);
+  const rawUsd = Number(item?.cost ?? item?.amountUsd ?? item?.amount ?? 0);
+  if (rawBdt > 0) {
+    return { bdt: rawBdt, usd: Number((rawBdt / rate).toFixed(2)), rate, needsBdtFix: false };
+  }
+  if (rawUsd !== 0) {
+    return { bdt: Number((rawUsd * rate).toFixed(2)), usd: rawUsd, rate, needsBdtFix: rawUsd > 0 };
+  }
+  return { bdt: 0, usd: 0, rate, needsBdtFix: false };
+}
+
 function isDecemberEntry(item) {
-  const d = String(item?.date || "");
-  const m = String(item?.month || "");
-  if (/^\d{4}-12(-|$)/.test(d) || /^\d{4}-12$/.test(m)) return true;
+  const d = String(item?.date || "").trim();
+  const m = String(item?.month || "").trim();
+  if (d || m) {
+    return /^\d{4}-12(-|$)/.test(d) || /^\d{4}-12$/.test(m);
+  }
   const ts = item?.createdAt;
   if (ts && typeof ts.toDate === "function") return ts.toDate().getMonth() === 11;
   if (ts && typeof ts.seconds === "number") return new Date(ts.seconds * 1000).getMonth() === 11;
@@ -247,10 +268,11 @@ function isDecemberEntry(item) {
 }
 
 function getDecemberBdtStats() {
+  const rate = getActiveExchangeRate();
   const entries = [
-    ...state.reportEntries.filter(r => isDecemberEntry(r)),
+    ...state.reportEntries.filter(r => isDecemberEntry(r)).map(r => ({ ...r, _source: "reportEntries" })),
     ...state.assets
-      .filter(a => isDecemberEntry(a) && !state.reportEntries.some(r => r.id === "rep_" + a.id))
+      .filter(a => isDecemberEntry(a) && !state.reportEntries.some(r => r.id === "rep_" + a.id || r.id === a.id))
       .map(a => ({
         id: a.id,
         mobileNo: a.mobileNo || a.custodian || "",
@@ -259,13 +281,13 @@ function getDecemberBdtStats() {
         date: a.date || "",
         amountBdt: Number(a.amountBdt || 0),
         amountUsd: Number(a.cost || 0),
-        reportType: "asset"
+        reportType: "asset",
+        _source: "assets"
       }))
   ];
-  const totalBdt = entries.reduce((s, r) => s + Number(r.amountBdt || 0), 0);
-  const autoUsd = totalBdt / BDT_TO_USD_RATE;
-  const recordedUsd = entries.reduce((s, r) => s + Number(r.amountUsd ?? r.amount ?? 0), 0);
-  return { entries, totalBdt, autoUsd, recordedUsd };
+  const totalBdt = entries.reduce((s, r) => s + getBdtAndUsdForRecord(r).bdt, 0);
+  const totalUsd = entries.reduce((s, r) => s + getBdtAndUsdForRecord(r).usd, 0);
+  return { entries, totalBdt, autoUsd: totalBdt / rate, totalUsd, rate };
 }
 
 function updateAdminLockUI() {
@@ -378,125 +400,7 @@ function switchView(view) {
   }
   document.querySelectorAll(".view-section").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
-  // EXECUTIVE OVERVIEW ADMIN FORM EVENT HANDLERS
-document.getElementById("execMonthFilter")?.addEventListener("change", renderDashboard);
-
-document.getElementById("btnToggleExecAdminForm")?.addEventListener("click", () => {
-  if (currentProfile?.role !== "admin") return;
-  const card = document.getElementById("execAdminFormCard");
-  const open = card.hidden;
-  card.hidden = !open;
-  if (open && !document.getElementById("execMonthKey").value) {
-    resetExecForm();
-  }
-  renderExecAdminHistory();
-});
-
-document.getElementById("btnExecNewMonth")?.addEventListener("click", () => resetExecForm());
-
-document.getElementById("execMonthKey")?.addEventListener("change", e => {
-  const mk = e.target.value;
-  if (mk) document.getElementById("execMonthName").value = formatMonthNameFromKey(mk);
-});
-
-document.getElementById("execInvBdt")?.addEventListener("input", () => {
-  const rate = Math.max(0.01, Number(document.getElementById("execRate")?.value || BDT_TO_USD_RATE));
-  const bdt = Number(document.getElementById("execInvBdt")?.value || 0);
-  if (document.getElementById("execInvBdt").value !== "") {
-    document.getElementById("execInvUsd").value = (bdt / rate).toFixed(2);
-  }
-  updateExecFormUsdHints();
-});
-
-document.getElementById("execRate")?.addEventListener("input", () => {
-  const rate = Math.max(0.01, Number(document.getElementById("execRate")?.value || BDT_TO_USD_RATE));
-  const bdtEl = document.getElementById("execInvBdt");
-  if (bdtEl && bdtEl.value !== "") {
-    document.getElementById("execInvUsd").value = (Number(bdtEl.value || 0) / rate).toFixed(2);
-  }
-  updateExecFormUsdHints();
-});
-
-["execInvUsd", "execProfitBdt", "execRiskFundBdt"].forEach(id => {
-  document.getElementById(id)?.addEventListener("input", updateExecFormUsdHints);
-});
-
-document.getElementById("btnExecAutofill")?.addEventListener("click", () => {
-  if (currentProfile?.role !== "admin") return;
-  const mk = document.getElementById("execMonthKey").value || new Date().toISOString().slice(0, 7);
-  const rate = Math.max(0.01, Number(document.getElementById("execRate")?.value || BDT_TO_USD_RATE));
-  const unified = getUnifiedAssets();
-  const invBdt = unified.reduce((s, a) => s + Number(a.amountBdt || 0), 0);
-  const invUsd = unified.reduce((s, a) => s + getRowEffectiveUsd(a), 0);
-  document.getElementById("execMonthKey").value = mk;
-  if (!document.getElementById("execMonthName").value.trim()) {
-    document.getElementById("execMonthName").value = formatMonthNameFromKey(mk);
-  }
-  document.getElementById("execInvBdt").value = invBdt.toFixed(2);
-  document.getElementById("execInvUsd").value = (invUsd > 0 ? invUsd : invBdt / rate).toFixed(2);
-  updateExecFormUsdHints();
-  toast("Pulled Asset Registry investment totals into Executive Overview form");
-});
-
-document.getElementById("execOverviewForm")?.addEventListener("submit", async e => {
-  e.preventDefault();
-  if (currentProfile?.role !== "admin") {
-    toast("Only Admin can update Executive Overview");
-    return;
-  }
-  const monthKey = document.getElementById("execMonthKey").value.trim().slice(0, 20);
-  const docId = document.getElementById("execEditId").value || monthKey || ("exec_" + Date.now());
-  const monthName = (document.getElementById("execMonthName").value.trim() || formatMonthNameFromKey(monthKey) || monthKey).slice(0, 60);
-  const rateUsdToBdt = Math.max(0.01, Number(document.getElementById("execRate").value || BDT_TO_USD_RATE));
-  const totalInvestmentBdt = Number(document.getElementById("execInvBdt").value || 0);
-  const rawInvUsd = Number(document.getElementById("execInvUsd").value || 0);
-  const totalInvestmentUsd = rawInvUsd > 0 ? rawInvUsd : Number((totalInvestmentBdt / rateUsdToBdt).toFixed(2));
-  const actualProfitBdt = Number(document.getElementById("execProfitBdt").value || 0);
-  const actualProfitUsd = Number((actualProfitBdt / rateUsdToBdt).toFixed(2));
-  const totalRiskFundBdt = Number(document.getElementById("execRiskFundBdt").value || 0);
-  const totalRiskFundUsd = Number((totalRiskFundBdt / rateUsdToBdt).toFixed(2));
-  const notes = document.getElementById("execNotes").value.trim().slice(0, 500);
-
-  const payload = {
-    id: docId,
-    monthKey,
-    monthName,
-    totalInvestmentBdt,
-    totalInvestmentUsd,
-    rateUsdToBdt,
-    actualProfitBdt,
-    actualProfitUsd,
-    totalRiskFundBdt,
-    totalRiskFundUsd,
-    notes,
-    updatedAt: serverTimestamp(),
-    updatedByUid: currentAuthUser.uid,
-    updatedByName: currentProfile.displayName
-  };
-  try {
-    const exists = state.executiveOverview.some(x => x.id === docId);
-    if (exists) {
-      await updateDoc(doc(db, "executiveOverview", docId), payload);
-      await logActivity("EXEC_OVERVIEW_EDIT", "executiveOverview", docId, `Updated ${monthName}: Inv BDT ${totalInvestmentBdt} / USD ${totalInvestmentUsd}, Profit BDT ${actualProfitBdt}, Risk Fund BDT ${totalRiskFundBdt}`);
-      toast("Executive Overview updated for all users");
-    } else {
-      await setDoc(doc(db, "executiveOverview", docId), {
-        ...payload,
-        createdAt: serverTimestamp(),
-        createdByUid: currentAuthUser.uid,
-        createdByName: currentProfile.displayName
-      });
-      await logActivity("EXEC_OVERVIEW_ADD", "executiveOverview", docId, `Published ${monthName}: Inv BDT ${totalInvestmentBdt} / USD ${totalInvestmentUsd}, Profit BDT ${actualProfitBdt}, Risk Fund BDT ${totalRiskFundBdt}`);
-      toast("Executive Overview published to all users");
-    }
-    resetExecForm();
-    selectExecMonth(docId);
-  } catch (err) {
-    toast("Executive save error: " + err.message);
-  }
-});
-
-applyLanguage();
+  applyLanguage();
   closeDrawer();
   renderAll();
 }
@@ -603,7 +507,7 @@ function startCloudSync(user, profile) {
     state.executiveOverview = snap.docs
       .map(d => ({ ...d.data(), id: d.id }))
       .sort((a, b) => String(a.monthKey || a.id || "").localeCompare(String(b.monthKey || b.id || "")));
-    renderDashboard();
+    renderAll();
     if (profile.role === "admin") renderExecAdminHistory();
   }, err => toast("Executive overview sync warning: " + err.message)));
 
@@ -707,125 +611,7 @@ function enterAppShell(user, profile) {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === currentView));
   document.querySelectorAll(".nav-sub-btn").forEach(b => b.classList.toggle("active", b.dataset.report === currentReportType));
   document.querySelectorAll(".report-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.reportTab === currentReportType));
-  // EXECUTIVE OVERVIEW ADMIN FORM EVENT HANDLERS
-document.getElementById("execMonthFilter")?.addEventListener("change", renderDashboard);
-
-document.getElementById("btnToggleExecAdminForm")?.addEventListener("click", () => {
-  if (currentProfile?.role !== "admin") return;
-  const card = document.getElementById("execAdminFormCard");
-  const open = card.hidden;
-  card.hidden = !open;
-  if (open && !document.getElementById("execMonthKey").value) {
-    resetExecForm();
-  }
-  renderExecAdminHistory();
-});
-
-document.getElementById("btnExecNewMonth")?.addEventListener("click", () => resetExecForm());
-
-document.getElementById("execMonthKey")?.addEventListener("change", e => {
-  const mk = e.target.value;
-  if (mk) document.getElementById("execMonthName").value = formatMonthNameFromKey(mk);
-});
-
-document.getElementById("execInvBdt")?.addEventListener("input", () => {
-  const rate = Math.max(0.01, Number(document.getElementById("execRate")?.value || BDT_TO_USD_RATE));
-  const bdt = Number(document.getElementById("execInvBdt")?.value || 0);
-  if (document.getElementById("execInvBdt").value !== "") {
-    document.getElementById("execInvUsd").value = (bdt / rate).toFixed(2);
-  }
-  updateExecFormUsdHints();
-});
-
-document.getElementById("execRate")?.addEventListener("input", () => {
-  const rate = Math.max(0.01, Number(document.getElementById("execRate")?.value || BDT_TO_USD_RATE));
-  const bdtEl = document.getElementById("execInvBdt");
-  if (bdtEl && bdtEl.value !== "") {
-    document.getElementById("execInvUsd").value = (Number(bdtEl.value || 0) / rate).toFixed(2);
-  }
-  updateExecFormUsdHints();
-});
-
-["execInvUsd", "execProfitBdt", "execRiskFundBdt"].forEach(id => {
-  document.getElementById(id)?.addEventListener("input", updateExecFormUsdHints);
-});
-
-document.getElementById("btnExecAutofill")?.addEventListener("click", () => {
-  if (currentProfile?.role !== "admin") return;
-  const mk = document.getElementById("execMonthKey").value || new Date().toISOString().slice(0, 7);
-  const rate = Math.max(0.01, Number(document.getElementById("execRate")?.value || BDT_TO_USD_RATE));
-  const unified = getUnifiedAssets();
-  const invBdt = unified.reduce((s, a) => s + Number(a.amountBdt || 0), 0);
-  const invUsd = unified.reduce((s, a) => s + getRowEffectiveUsd(a), 0);
-  document.getElementById("execMonthKey").value = mk;
-  if (!document.getElementById("execMonthName").value.trim()) {
-    document.getElementById("execMonthName").value = formatMonthNameFromKey(mk);
-  }
-  document.getElementById("execInvBdt").value = invBdt.toFixed(2);
-  document.getElementById("execInvUsd").value = (invUsd > 0 ? invUsd : invBdt / rate).toFixed(2);
-  updateExecFormUsdHints();
-  toast("Pulled Asset Registry investment totals into Executive Overview form");
-});
-
-document.getElementById("execOverviewForm")?.addEventListener("submit", async e => {
-  e.preventDefault();
-  if (currentProfile?.role !== "admin") {
-    toast("Only Admin can update Executive Overview");
-    return;
-  }
-  const monthKey = document.getElementById("execMonthKey").value.trim().slice(0, 20);
-  const docId = document.getElementById("execEditId").value || monthKey || ("exec_" + Date.now());
-  const monthName = (document.getElementById("execMonthName").value.trim() || formatMonthNameFromKey(monthKey) || monthKey).slice(0, 60);
-  const rateUsdToBdt = Math.max(0.01, Number(document.getElementById("execRate").value || BDT_TO_USD_RATE));
-  const totalInvestmentBdt = Number(document.getElementById("execInvBdt").value || 0);
-  const rawInvUsd = Number(document.getElementById("execInvUsd").value || 0);
-  const totalInvestmentUsd = rawInvUsd > 0 ? rawInvUsd : Number((totalInvestmentBdt / rateUsdToBdt).toFixed(2));
-  const actualProfitBdt = Number(document.getElementById("execProfitBdt").value || 0);
-  const actualProfitUsd = Number((actualProfitBdt / rateUsdToBdt).toFixed(2));
-  const totalRiskFundBdt = Number(document.getElementById("execRiskFundBdt").value || 0);
-  const totalRiskFundUsd = Number((totalRiskFundBdt / rateUsdToBdt).toFixed(2));
-  const notes = document.getElementById("execNotes").value.trim().slice(0, 500);
-
-  const payload = {
-    id: docId,
-    monthKey,
-    monthName,
-    totalInvestmentBdt,
-    totalInvestmentUsd,
-    rateUsdToBdt,
-    actualProfitBdt,
-    actualProfitUsd,
-    totalRiskFundBdt,
-    totalRiskFundUsd,
-    notes,
-    updatedAt: serverTimestamp(),
-    updatedByUid: currentAuthUser.uid,
-    updatedByName: currentProfile.displayName
-  };
-  try {
-    const exists = state.executiveOverview.some(x => x.id === docId);
-    if (exists) {
-      await updateDoc(doc(db, "executiveOverview", docId), payload);
-      await logActivity("EXEC_OVERVIEW_EDIT", "executiveOverview", docId, `Updated ${monthName}: Inv BDT ${totalInvestmentBdt} / USD ${totalInvestmentUsd}, Profit BDT ${actualProfitBdt}, Risk Fund BDT ${totalRiskFundBdt}`);
-      toast("Executive Overview updated for all users");
-    } else {
-      await setDoc(doc(db, "executiveOverview", docId), {
-        ...payload,
-        createdAt: serverTimestamp(),
-        createdByUid: currentAuthUser.uid,
-        createdByName: currentProfile.displayName
-      });
-      await logActivity("EXEC_OVERVIEW_ADD", "executiveOverview", docId, `Published ${monthName}: Inv BDT ${totalInvestmentBdt} / USD ${totalInvestmentUsd}, Profit BDT ${actualProfitBdt}, Risk Fund BDT ${totalRiskFundBdt}`);
-      toast("Executive Overview published to all users");
-    }
-    resetExecForm();
-    selectExecMonth(docId);
-  } catch (err) {
-    toast("Executive save error: " + err.message);
-  }
-});
-
-applyLanguage();
+  applyLanguage();
   syncAdminVisibilityElements(profile.role === "admin");
   const nextSyncKey = user.uid + ":" + profile.role + ":" + (profile.mobileNo || "");
   if (activeSyncKey !== nextSyncKey) {
@@ -1426,22 +1212,23 @@ function renderInventory() {
   document.getElementById("btnModeTable").classList.toggle("active", inventoryMode === "table");
   document.getElementById("btnModeCards").classList.toggle("active", inventoryMode === "cards");
 
+  const rate = getActiveExchangeRate();
   const allUnified = getUnifiedAssets();
   const list = getFilteredAssets();
 
-  // Auto-calculate Investor Amounts from Asset Registry Data
-  const totalBdt = list.reduce((s, a) => s + Number(a.amountBdt || 0), 0);
-  const totalUsd = list.reduce((s, a) => s + getRowEffectiveUsd(a), 0);
-  const autoUsdAt137 = totalBdt / BDT_TO_USD_RATE;
+  // Calculate BDT and USD separately as per active rate
+  const totalBdt = list.reduce((s, a) => s + getBdtAndUsdForRecord(a).bdt, 0);
+  const totalUsd = list.reduce((s, a) => s + getBdtAndUsdForRecord(a).usd, 0);
   const uniquePks = new Set(list.map(a => normalizeMobile(a.mobileNo || a.custodian)).filter(Boolean)).size;
 
   const pkTotals = new Map();
   allUnified.forEach(a => {
     const pk = normalizeMobile(a.mobileNo || a.custodian);
     if (!pk) return;
+    const vals = getBdtAndUsdForRecord(a);
     const prev = pkTotals.get(pk) || { bdt: 0, usd: 0, count: 0 };
-    prev.bdt += Number(a.amountBdt || 0);
-    prev.usd += getRowEffectiveUsd(a);
+    prev.bdt += vals.bdt;
+    prev.usd += vals.usd;
     prev.count += 1;
     pkTotals.set(pk, prev);
   });
@@ -1460,14 +1247,14 @@ function renderInventory() {
         <div class="kpi-foot">Linked via Mobile No (Primary Key)</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Total Investor BDT</span><span class="pill-tag">BDT</span></div>
+        <div class="kpi-top"><span class="kpi-label">Total Investor BDT (&#2547;)</span><span class="pill-tag">BDT</span></div>
         <div class="kpi-value" style="color:#92400e;">${fmtBdt(totalBdt)}</div>
-        <div class="kpi-foot">@ ${BDT_TO_USD_RATE} BDT = ${fmtUsdPrecise(autoUsdAt137)}</div>
+        <div class="kpi-foot">Rate: 1 USD = &#2547;${rate}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Calculated Investor USD</span><span class="pill-tag">Auto</span></div>
+        <div class="kpi-top"><span class="kpi-label">Total Investor USD ($)</span><span class="pill-tag">USD</span></div>
         <div class="kpi-value" style="color:#059669;">${fmtUsdPrecise(totalUsd)}</div>
-        <div class="kpi-foot">Auto-summed from Asset Registry</div>
+        <div class="kpi-foot">BDT &amp; USD calculated @ &#2547;${rate}</div>
       </div>
     `;
   }
@@ -1481,7 +1268,7 @@ function renderInventory() {
   if (inventoryMode === "cards") {
     const isAdminUser = currentProfile?.role === "admin";
     wrap.innerHTML = `<div class="cards-grid">${list.map(a => {
-      const rowUsd = getRowEffectiveUsd(a);
+      const vals = getBdtAndUsdForRecord(a);
       const pk = normalizeMobile(a.mobileNo || a.custodian);
       const pkSum = pk ? pkTotals.get(pk) : null;
       return `
@@ -1491,11 +1278,11 @@ function renderInventory() {
           <span class="status-chip ${statusClass(a.status)}">${esc(a.status)}</span>
         </div>
         <strong>${esc(a.name)}</strong>
-        <div style="font-size:12.5px;color:#64748b;">${esc(a.category)} &bull; Mobile PK: ${esc(a.mobileNo || a.custodian || "—")}<br/>BDT: ${fmtBdt(a.amountBdt || 0)}${pkSum && pkSum.count > 1 ? ` &bull; Investor Total: ${fmtUsdPrecise(pkSum.usd)}` : ""}</div>
+        <div style="font-size:12.5px;color:#64748b;">${esc(a.category)} &bull; Mobile PK: ${esc(a.mobileNo || a.custodian || "—")}<br/>BDT: <strong>${fmtBdt(vals.bdt)}</strong> &bull; USD: <strong>${fmtUsdPrecise(vals.usd)}</strong>${pkSum && pkSum.count > 1 ? `<br/>Investor Total: ${fmtBdt(pkSum.bdt)} / ${fmtUsdPrecise(pkSum.usd)}` : ""}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
-          <strong>${fmtUsdPrecise(rowUsd)}</strong>
+          <strong>${fmtBdt(vals.bdt)} / ${fmtUsdPrecise(vals.usd)}</strong>
           <div class="action-row">
-            <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
+            ${vals.needsBdtFix ? `<button class="mini-btn" style="color:#92400e;" onclick="convertUsdRecordToBdt('${esc(a.id)}')" title="Treat saved amount as BDT and recalculate USD @ rate">&#2547; Fix</button>` : ""}
             <button class="mini-btn" onclick="openEdit('${esc(a.id)}')">Edit</button>
             ${isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteAsset('${esc(a.id)}')">Del</button>` : ""}
           </div>
@@ -1505,10 +1292,9 @@ function renderInventory() {
   } else {
     const isAdminUser = currentProfile?.role === "admin";
     wrap.innerHTML = `<div class="table-scroll"><table>
-      <thead><tr><th>Tag</th><th>Name</th><th>Category</th><th>Mobile No (PK)</th><th>Email</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Investor Total (PK)</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Tag</th><th>Name</th><th>Category</th><th>Mobile No (PK)</th><th>Email</th><th>BDT (&#2547;)</th><th>USD ($) @ &#2547;${rate}</th><th>Investor Total (PK)</th><th>Actions</th></tr></thead>
       <tbody>${list.map(a => {
-        const bdtVal = Number(a.amountBdt || 0);
-        const rowUsd = getRowEffectiveUsd(a);
+        const vals = getBdtAndUsdForRecord(a);
         const pk = normalizeMobile(a.mobileNo || a.custodian);
         const pkSum = pk ? pkTotals.get(pk) : null;
         return `<tr>
@@ -1517,9 +1303,9 @@ function renderInventory() {
         <td>${esc(a.category)}</td>
         <td>${esc(a.mobileNo || a.custodian || "—")}</td>
         <td>${esc(a.email || "—")}</td>
-        <td>${bdtVal ? fmtBdt(bdtVal) : "—"}</td>
-        <td><strong style="color:#0284c7;">${fmtUsdPrecise(rowUsd)}</strong></td>
-        <td><strong style="color:#059669;">${pkSum ? fmtUsdPrecise(pkSum.usd) : fmtUsdPrecise(rowUsd)}</strong></td>
+        <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong>${vals.needsBdtFix ? `<div style="font-size:10.5px;color:#b45309;">Auto from $ &bull; <a href="#" onclick="event.preventDefault();convertUsdRecordToBdt('${esc(a.id)}')">Set as &#2547;BDT</a></div>` : ""}</td>
+        <td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong></td>
+        <td><strong style="color:#059669;">${fmtBdt(pkSum ? pkSum.bdt : vals.bdt)}</strong><div style="font-size:11px;color:#0284c7;">${fmtUsdPrecise(pkSum ? pkSum.usd : vals.usd)}</div></td>
         <td><div class="action-row">
           <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
           <button class="mini-btn" onclick="openEdit('${esc(a.id)}')">Edit</button>
@@ -1529,7 +1315,7 @@ function renderInventory() {
       }).join("")}</tbody>
       <tfoot>
         <tr style="background:#f0f9ff;font-weight:800;border-top:2px solid #bae6fd;">
-          <td colspan="5">AUTO TOTAL (Asset Registry &rarr; Investor Amount &bull; ${list.length} entries)</td>
+          <td colspan="5">AUTO TOTAL (Asset Registry &rarr; Investor Amount &bull; ${list.length} entries @ 1 USD = &#2547;${rate})</td>
           <td style="color:#92400e;">${fmtBdt(totalBdt)}</td>
           <td style="color:#0284c7;">${fmtUsdPrecise(totalUsd)}</td>
           <td style="color:#059669;">${uniquePks} Investor(s)</td>
@@ -1632,20 +1418,29 @@ function renderAdminPanel() {
       <div class="kpi-grid" style="margin-bottom:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
         <div class="kpi-card"><div class="kpi-label">December Entries</div><div class="kpi-value">${dec.entries.length}</div></div>
         <div class="kpi-card"><div class="kpi-label">Total December BDT</div><div class="kpi-value" style="color:#92400e;">${fmtBdt(dec.totalBdt)}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Auto USD (@ 137 BDT)</div><div class="kpi-value" style="color:#059669;">${fmtUsdPrecise(dec.autoUsd)}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Recorded USD ($)</div><div class="kpi-value" style="color:#0284c7;">${fmtUsdPrecise(dec.recordedUsd)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total USD (@ &#2547;${dec.rate})</div><div class="kpi-value" style="color:#059669;">${fmtUsdPrecise(dec.totalUsd)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Active Rate</div><div class="kpi-value" style="color:#0284c7;">&#2547;${dec.rate}</div></div>
       </div>
       ${dec.entries.length ? `<div class="table-scroll"><table>
-        <thead><tr><th>Date</th><th>Mobile No (PK)</th><th>Investor Name</th><th>Type</th><th>BDT (&#2547;)</th><th>Auto USD (@ 137)</th><th>Recorded USD ($)</th></tr></thead>
-        <tbody>${dec.entries.map(r => `<tr>
+        <thead><tr><th>Date</th><th>Mobile No (PK)</th><th>Investor Name</th><th>Type</th><th>BDT (&#2547;)</th><th>USD ($) @ &#2547;${dec.rate}</th><th>Actions</th></tr></thead>
+        <tbody>${dec.entries.map(r => {
+          const vals = getBdtAndUsdForRecord(r);
+          const isAssetRow = r._source === "assets";
+          const editCall = isAssetRow ? `openEdit('${esc(r.id)}')` : `editReportEntry('${esc(r.id)}')`;
+          const delCall = isAssetRow ? `deleteAsset('${esc(r.id)}')` : `deleteReportEntry('${esc(r.id)}')`;
+          return `<tr>
           <td>${esc(r.date || "Dec")}</td>
           <td><strong>${esc(r.mobileNo || "—")}</strong></td>
           <td>${esc(r.investorName || r.name || "—")}</td>
           <td><span class="pill-tag">${esc(String(r.reportType || "investment").toUpperCase())}</span></td>
-          <td><strong>${fmtBdt(r.amountBdt || 0)}</strong></td>
-          <td><strong style="color:#059669;">${fmtUsdPrecise(Number(r.amountBdt || 0) / BDT_TO_USD_RATE)}</strong></td>
-          <td>${fmtUsdPrecise(r.amountUsd ?? r.amount ?? 0)}</td>
-        </tr>`).join("")}</tbody></table></div>` : `<p style="margin:0;color:#64748b;">No December entries recorded yet.</p>`}
+          <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong>${vals.needsBdtFix ? `<div style="font-size:10.5px;"><a href="#" onclick="event.preventDefault();convertUsdRecordToBdt('${esc(r.id)}')">&#2547; Fix as BDT</a></div>` : ""}</td>
+          <td><strong style="color:#059669;">${fmtUsdPrecise(vals.usd)}</strong></td>
+          <td><div class="action-row">
+            <button class="mini-btn" type="button" onclick="${editCall}">Edit</button>
+            <button class="mini-btn" type="button" style="color:#b91c1c;" onclick="${delCall}">Delete</button>
+          </div></td>
+        </tr>`;
+        }).join("")}</tbody></table></div>` : `<p style="margin:0;color:#64748b;">No December entries recorded yet.</p>`}
     `;
   }
 
@@ -1953,125 +1748,7 @@ document.querySelectorAll("[data-coming-soon]").forEach(btn => {
 function toggleLang() {
   currentLang = currentLang === "en" ? "bn" : "en";
   localStorage.setItem(LANG_KEY, currentLang);
-  // EXECUTIVE OVERVIEW ADMIN FORM EVENT HANDLERS
-document.getElementById("execMonthFilter")?.addEventListener("change", renderDashboard);
-
-document.getElementById("btnToggleExecAdminForm")?.addEventListener("click", () => {
-  if (currentProfile?.role !== "admin") return;
-  const card = document.getElementById("execAdminFormCard");
-  const open = card.hidden;
-  card.hidden = !open;
-  if (open && !document.getElementById("execMonthKey").value) {
-    resetExecForm();
-  }
-  renderExecAdminHistory();
-});
-
-document.getElementById("btnExecNewMonth")?.addEventListener("click", () => resetExecForm());
-
-document.getElementById("execMonthKey")?.addEventListener("change", e => {
-  const mk = e.target.value;
-  if (mk) document.getElementById("execMonthName").value = formatMonthNameFromKey(mk);
-});
-
-document.getElementById("execInvBdt")?.addEventListener("input", () => {
-  const rate = Math.max(0.01, Number(document.getElementById("execRate")?.value || BDT_TO_USD_RATE));
-  const bdt = Number(document.getElementById("execInvBdt")?.value || 0);
-  if (document.getElementById("execInvBdt").value !== "") {
-    document.getElementById("execInvUsd").value = (bdt / rate).toFixed(2);
-  }
-  updateExecFormUsdHints();
-});
-
-document.getElementById("execRate")?.addEventListener("input", () => {
-  const rate = Math.max(0.01, Number(document.getElementById("execRate")?.value || BDT_TO_USD_RATE));
-  const bdtEl = document.getElementById("execInvBdt");
-  if (bdtEl && bdtEl.value !== "") {
-    document.getElementById("execInvUsd").value = (Number(bdtEl.value || 0) / rate).toFixed(2);
-  }
-  updateExecFormUsdHints();
-});
-
-["execInvUsd", "execProfitBdt", "execRiskFundBdt"].forEach(id => {
-  document.getElementById(id)?.addEventListener("input", updateExecFormUsdHints);
-});
-
-document.getElementById("btnExecAutofill")?.addEventListener("click", () => {
-  if (currentProfile?.role !== "admin") return;
-  const mk = document.getElementById("execMonthKey").value || new Date().toISOString().slice(0, 7);
-  const rate = Math.max(0.01, Number(document.getElementById("execRate")?.value || BDT_TO_USD_RATE));
-  const unified = getUnifiedAssets();
-  const invBdt = unified.reduce((s, a) => s + Number(a.amountBdt || 0), 0);
-  const invUsd = unified.reduce((s, a) => s + getRowEffectiveUsd(a), 0);
-  document.getElementById("execMonthKey").value = mk;
-  if (!document.getElementById("execMonthName").value.trim()) {
-    document.getElementById("execMonthName").value = formatMonthNameFromKey(mk);
-  }
-  document.getElementById("execInvBdt").value = invBdt.toFixed(2);
-  document.getElementById("execInvUsd").value = (invUsd > 0 ? invUsd : invBdt / rate).toFixed(2);
-  updateExecFormUsdHints();
-  toast("Pulled Asset Registry investment totals into Executive Overview form");
-});
-
-document.getElementById("execOverviewForm")?.addEventListener("submit", async e => {
-  e.preventDefault();
-  if (currentProfile?.role !== "admin") {
-    toast("Only Admin can update Executive Overview");
-    return;
-  }
-  const monthKey = document.getElementById("execMonthKey").value.trim().slice(0, 20);
-  const docId = document.getElementById("execEditId").value || monthKey || ("exec_" + Date.now());
-  const monthName = (document.getElementById("execMonthName").value.trim() || formatMonthNameFromKey(monthKey) || monthKey).slice(0, 60);
-  const rateUsdToBdt = Math.max(0.01, Number(document.getElementById("execRate").value || BDT_TO_USD_RATE));
-  const totalInvestmentBdt = Number(document.getElementById("execInvBdt").value || 0);
-  const rawInvUsd = Number(document.getElementById("execInvUsd").value || 0);
-  const totalInvestmentUsd = rawInvUsd > 0 ? rawInvUsd : Number((totalInvestmentBdt / rateUsdToBdt).toFixed(2));
-  const actualProfitBdt = Number(document.getElementById("execProfitBdt").value || 0);
-  const actualProfitUsd = Number((actualProfitBdt / rateUsdToBdt).toFixed(2));
-  const totalRiskFundBdt = Number(document.getElementById("execRiskFundBdt").value || 0);
-  const totalRiskFundUsd = Number((totalRiskFundBdt / rateUsdToBdt).toFixed(2));
-  const notes = document.getElementById("execNotes").value.trim().slice(0, 500);
-
-  const payload = {
-    id: docId,
-    monthKey,
-    monthName,
-    totalInvestmentBdt,
-    totalInvestmentUsd,
-    rateUsdToBdt,
-    actualProfitBdt,
-    actualProfitUsd,
-    totalRiskFundBdt,
-    totalRiskFundUsd,
-    notes,
-    updatedAt: serverTimestamp(),
-    updatedByUid: currentAuthUser.uid,
-    updatedByName: currentProfile.displayName
-  };
-  try {
-    const exists = state.executiveOverview.some(x => x.id === docId);
-    if (exists) {
-      await updateDoc(doc(db, "executiveOverview", docId), payload);
-      await logActivity("EXEC_OVERVIEW_EDIT", "executiveOverview", docId, `Updated ${monthName}: Inv BDT ${totalInvestmentBdt} / USD ${totalInvestmentUsd}, Profit BDT ${actualProfitBdt}, Risk Fund BDT ${totalRiskFundBdt}`);
-      toast("Executive Overview updated for all users");
-    } else {
-      await setDoc(doc(db, "executiveOverview", docId), {
-        ...payload,
-        createdAt: serverTimestamp(),
-        createdByUid: currentAuthUser.uid,
-        createdByName: currentProfile.displayName
-      });
-      await logActivity("EXEC_OVERVIEW_ADD", "executiveOverview", docId, `Published ${monthName}: Inv BDT ${totalInvestmentBdt} / USD ${totalInvestmentUsd}, Profit BDT ${actualProfitBdt}, Risk Fund BDT ${totalRiskFundBdt}`);
-      toast("Executive Overview published to all users");
-    }
-    resetExecForm();
-    selectExecMonth(docId);
-  } catch (err) {
-    toast("Executive save error: " + err.message);
-  }
-});
-
-applyLanguage();
+  applyLanguage();
   toast(currentLang === "bn" ? "বাংলা ভাষা চালু হয়েছে" : "Switched to English");
 }
 document.getElementById("btnLangToggle").addEventListener("click", toggleLang);
@@ -2106,12 +1783,71 @@ document.getElementById("btnAddAssetCategory")?.addEventListener("click", () => 
   toast("Category added: " + val);
 });
 
+window.convertUsdRecordToBdt = async id => {
+  const rate = getActiveExchangeRate();
+  const asset = state.assets.find(x => x.id === id);
+  const rep = state.reportEntries.find(x => x.id === id) || state.reportEntries.find(x => x.id === "rep_" + id);
+  const raw = Number(rep?.amountUsd ?? rep?.amount ?? asset?.cost ?? 0);
+  if (!(raw > 0)) {
+    toast("No amount to convert");
+    return;
+  }
+  const newBdt = raw;
+  const newUsd = Number((newBdt / rate).toFixed(2));
+  try {
+    if (asset) {
+      await updateDoc(doc(db, "assets", asset.id), {
+        amountBdt: newBdt,
+        cost: newUsd,
+        notes: asset.email ? `BDT ${newBdt} | Email: ${asset.email}` : `BDT ${newBdt}`,
+        updatedAt: serverTimestamp(),
+        updatedByUid: currentAuthUser.uid,
+        updatedByName: currentProfile.displayName
+      });
+    }
+    if (rep) {
+      await updateDoc(doc(db, "reportEntries", rep.id), {
+        amountBdt: newBdt,
+        amountUsd: newUsd,
+        amount: newUsd,
+        updatedAt: serverTimestamp(),
+        updatedByUid: currentAuthUser.uid,
+        updatedByName: currentProfile.displayName
+      });
+    }
+    toast(`Converted: ${fmtBdt(newBdt)} BDT & ${fmtUsdPrecise(newUsd)} USD (@ ৳${rate})`);
+  } catch (err) {
+    toast("Convert failed: " + err.message);
+  }
+};
+
 document.getElementById("assetAmountBdt")?.addEventListener("input", e => {
+  const rate = getActiveExchangeRate();
   const bdt = Number(e.target.value || 0);
   const costEl = document.getElementById("assetCost");
   if (costEl && e.target.value !== "") {
-    costEl.value = (bdt / BDT_TO_USD_RATE).toFixed(2);
+    costEl.value = (bdt / rate).toFixed(2);
   }
+});
+
+document.getElementById("assetCost")?.addEventListener("input", e => {
+  const rate = getActiveExchangeRate();
+  const usd = Number(e.target.value || 0);
+  const bdtEl = document.getElementById("assetAmountBdt");
+  if (bdtEl && e.target.value !== "") {
+    bdtEl.value = (usd * rate).toFixed(2);
+  }
+});
+
+document.getElementById("btnSwapAssetBdtUsd")?.addEventListener("click", () => {
+  const rate = getActiveExchangeRate();
+  const costEl = document.getElementById("assetCost");
+  const bdtEl = document.getElementById("assetAmountBdt");
+  const val = Number(costEl.value || 0) || Number(bdtEl.value || 0);
+  if (!(val > 0)) return;
+  bdtEl.value = val.toFixed(2);
+  costEl.value = (val / rate).toFixed(2);
+  toast(`Set BDT ${fmtBdt(val)} → USD ${fmtUsdPrecise(val / rate)} (@ ৳${rate})`);
 });
 
 document.getElementById("assetForm").addEventListener("submit", async e => {
@@ -2438,8 +2174,10 @@ function renderReports() {
     }).join("");
   select.value = uniqueMobiles.includes(prevVal) ? prevVal : "all";
 
+  const rate = getActiveExchangeRate();
   const scopedAllTypes = getFilteredReportEntries();
-  const sumByType = t => scopedAllTypes.filter(r => r.reportType === t).reduce((s, r) => s + Number(r.amount || 0), 0);
+  const sumUsdByType = t => scopedAllTypes.filter(r => r.reportType === t).reduce((s, r) => s + getBdtAndUsdForRecord(r).usd, 0);
+  const sumBdtByType = t => scopedAllTypes.filter(r => r.reportType === t).reduce((s, r) => s + getBdtAndUsdForRecord(r).bdt, 0);
 
   // Primary Key Profile Summary when scoped to a single Mobile No
   const pkSummaryEl = document.getElementById("reportPkSummary");
@@ -2477,11 +2215,11 @@ function renderReports() {
   }
 
   document.getElementById("reportKpiGrid").innerHTML = `
-    <div class="kpi-card"><div class="kpi-label">Total Investment</div><div class="kpi-value" style="color:#0284c7;">${fmtMoney(sumByType("investment"))}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Monthly Profit &amp; Loss</div><div class="kpi-value" style="color:${sumByType("pnl") >= 0 ? "#059669" : "#dc2626"};">${fmtMoney(sumByType("pnl"))}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Total Payments</div><div class="kpi-value">${fmtMoney(sumByType("payment"))}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Profit Distributed</div><div class="kpi-value" style="color:#d97706;">${fmtMoney(sumByType("distribution"))}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Total Deposit</div><div class="kpi-value" style="color:#0369a1;">${fmtMoney(sumByType("deposit"))}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Total Investment</div><div class="kpi-value" style="color:#92400e;">${fmtBdt(sumBdtByType("investment"))}</div><div class="kpi-foot" style="color:#0284c7;font-weight:700;">${fmtUsdPrecise(sumUsdByType("investment"))} (@ &#2547;${rate})</div></div>
+    <div class="kpi-card"><div class="kpi-label">Monthly Profit &amp; Loss</div><div class="kpi-value" style="color:${sumUsdByType("pnl") >= 0 ? "#059669" : "#dc2626"};">${fmtBdt(sumBdtByType("pnl"))}</div><div class="kpi-foot">${fmtUsdPrecise(sumUsdByType("pnl"))} (@ &#2547;${rate})</div></div>
+    <div class="kpi-card"><div class="kpi-label">Total Payments</div><div class="kpi-value">${fmtBdt(sumBdtByType("payment"))}</div><div class="kpi-foot">${fmtUsdPrecise(sumUsdByType("payment"))} (@ &#2547;${rate})</div></div>
+    <div class="kpi-card"><div class="kpi-label">Profit Distributed</div><div class="kpi-value" style="color:#d97706;">${fmtBdt(sumBdtByType("distribution"))}</div><div class="kpi-foot">${fmtUsdPrecise(sumUsdByType("distribution"))} (@ &#2547;${rate})</div></div>
+    <div class="kpi-card"><div class="kpi-label">Total Deposit</div><div class="kpi-value" style="color:#0369a1;">${fmtBdt(sumBdtByType("deposit"))}</div><div class="kpi-foot">${fmtUsdPrecise(sumUsdByType("deposit"))} (@ &#2547;${rate})</div></div>
   `;
 
   const rows = scopedAllTypes.filter(r => r.reportType === currentReportType);
@@ -2496,46 +2234,62 @@ function renderReports() {
   const isAdminUser = currentProfile?.role === "admin";
   const delBtn = id => isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteReportEntry('${esc(id)}')">Del</button>` : "";
   if (currentReportType === "investment") {
-    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Sector</th><th>Date</th><th>Amount</th><th>Status</th><th>Reference</th><th>Actions</th>";
-    body = rows.map(r => `<tr>
+    headers = `<th>Mobile No (PK)</th><th>Investor Name</th><th>Sector</th><th>Date</th><th>BDT (&#2547;)</th><th>USD ($) @ &#2547;${rate}</th><th>Status</th><th>Reference</th><th>Actions</th>`;
+    body = rows.map(r => {
+      const vals = getBdtAndUsdForRecord(r);
+      return `<tr>
       <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.sector || "—")}</td>
-      <td>${esc(r.date)}</td><td><strong>${fmtMoney(r.amount)}</strong></td>
+      <td>${esc(r.date)}</td><td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong></td><td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong></td>
       <td><span class="status-chip st-active">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
       <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
-    </tr>`).join("");
+    </tr>`;
+    }).join("");
   } else if (currentReportType === "pnl") {
-    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Month</th><th>Revenue</th><th>Expense</th><th>Net P&amp;L</th><th>Status</th><th>Actions</th>";
-    body = rows.map(r => `<tr>
+    headers = `<th>Mobile No (PK)</th><th>Investor Name</th><th>Month</th><th>Revenue</th><th>Expense</th><th>Net P&amp;L BDT</th><th>Net P&amp;L USD</th><th>Status</th><th>Actions</th>`;
+    body = rows.map(r => {
+      const vals = getBdtAndUsdForRecord(r);
+      return `<tr>
       <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.month || r.date)}</td>
       <td>${fmtMoney(r.revenue || 0)}</td><td>${fmtMoney(r.expense || 0)}</td>
-      <td><strong style="color:${Number(r.amount) >= 0 ? "#059669" : "#dc2626"};">${fmtMoney(r.amount)}</strong></td>
-      <td><span class="status-chip ${Number(r.amount) >= 0 ? "st-active" : "st-maint"}">${esc(r.status)}</span></td>
+      <td><strong style="color:${vals.bdt >= 0 ? "#059669" : "#dc2626"};">${fmtBdt(vals.bdt)}</strong></td>
+      <td><strong style="color:${vals.usd >= 0 ? "#059669" : "#dc2626"};">${fmtUsdPrecise(vals.usd)}</strong></td>
+      <td><span class="status-chip ${vals.usd >= 0 ? "st-active" : "st-maint"}">${esc(r.status)}</span></td>
       <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
-    </tr>`).join("");
+    </tr>`;
+    }).join("");
   } else if (currentReportType === "payment") {
-    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th><th>Reference</th><th>Actions</th>";
-    body = rows.map(r => `<tr>
+    headers = `<th>Mobile No (PK)</th><th>Investor Name</th><th>Date</th><th>Method</th><th>BDT (&#2547;)</th><th>USD ($) @ &#2547;${rate}</th><th>Status</th><th>Reference</th><th>Actions</th>`;
+    body = rows.map(r => {
+      const vals = getBdtAndUsdForRecord(r);
+      return `<tr>
       <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.date)}</td>
-      <td>${esc(r.paymentMethod || "—")}</td><td><strong>${fmtMoney(r.amount)}</strong></td>
+      <td>${esc(r.paymentMethod || "—")}</td><td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong></td><td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong></td>
       <td><span class="status-chip ${r.status === "Paid" ? "st-active" : "st-maint"}">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
       <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
-    </tr>`).join("");
+    </tr>`;
+    }).join("");
   } else if (currentReportType === "deposit") {
-    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Date</th><th>Method</th><th>Deposit Amount</th><th>Status</th><th>Reference</th><th>Actions</th>";
-    body = rows.map(r => `<tr>
+    headers = `<th>Mobile No (PK)</th><th>Investor Name</th><th>Date</th><th>Method</th><th>Deposit BDT (&#2547;)</th><th>Deposit USD ($) @ &#2547;${rate}</th><th>Status</th><th>Reference</th><th>Actions</th>`;
+    body = rows.map(r => {
+      const vals = getBdtAndUsdForRecord(r);
+      return `<tr>
       <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.date)}</td>
-      <td>${esc(r.paymentMethod || "—")}</td><td><strong style="color:#0369a1;">${fmtMoney(r.amount)}</strong></td>
+      <td>${esc(r.paymentMethod || "—")}</td><td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong></td><td><strong style="color:#0369a1;">${fmtUsdPrecise(vals.usd)}</strong></td>
       <td><span class="status-chip st-active">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
       <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
-    </tr>`).join("");
+    </tr>`;
+    }).join("");
   } else {
-    headers = "<th>Mobile No (PK)</th><th>Investor Name</th><th>Month</th><th>Share %</th><th>Distributed Profit</th><th>Status</th><th>Reference</th><th>Actions</th>";
-    body = rows.map(r => `<tr>
+    headers = `<th>Mobile No (PK)</th><th>Investor Name</th><th>Month</th><th>Share %</th><th>Profit BDT (&#2547;)</th><th>Profit USD ($)</th><th>Status</th><th>Reference</th><th>Actions</th>`;
+    body = rows.map(r => {
+      const vals = getBdtAndUsdForRecord(r);
+      return `<tr>
       <td><strong>${esc(r.mobileNo)}</strong></td><td>${esc(r.investorName)}</td><td>${esc(r.month || r.date)}</td>
-      <td>${Number(r.sharePercent || 0)}%</td><td><strong style="color:#d97706;">${fmtMoney(r.amount)}</strong></td>
+      <td>${Number(r.sharePercent || 0)}%</td><td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong></td><td><strong style="color:#d97706;">${fmtUsdPrecise(vals.usd)}</strong></td>
       <td><span class="status-chip st-active">${esc(r.status)}</span></td><td>${esc(r.reference || "—")}</td>
       <td><div class="action-row"><button class="mini-btn" onclick="editReportEntry('${esc(r.id)}')">Edit</button>${delBtn(r.id)}</div></td>
-    </tr>`).join("");
+    </tr>`;
+    }).join("");
   }
 
   wrap.innerHTML = `<div class="table-scroll"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`;
@@ -2615,6 +2369,7 @@ window.editReportEntry = id => {
   document.getElementById("repDate").value = r.date || "";
   document.getElementById("repMonth").value = r.month || "";
   document.getElementById("repSector").value = r.sector || "";
+  document.getElementById("repAmountBdt").value = r.amountBdt ?? getBdtAndUsdForRecord(r).bdt;
   document.getElementById("repAmount").value = r.amount;
   document.getElementById("repStatus").value = r.status;
   document.getElementById("repRevenue").value = r.revenue ?? "";
@@ -2688,12 +2443,34 @@ document.getElementById("repMobileNo")?.addEventListener("input", e => {
   });
 });
 
+document.getElementById("repAmountBdt")?.addEventListener("input", e => {
+  const rate = getActiveExchangeRate();
+  const bdt = Number(e.target.value || 0);
+  const usdEl = document.getElementById("repAmount");
+  if (usdEl && e.target.value !== "") {
+    usdEl.value = (bdt / rate).toFixed(2);
+  }
+});
+
+document.getElementById("repAmount")?.addEventListener("input", e => {
+  const rate = getActiveExchangeRate();
+  const usd = Number(e.target.value || 0);
+  const bdtEl = document.getElementById("repAmountBdt");
+  if (bdtEl && e.target.value !== "") {
+    bdtEl.value = (usd * rate).toFixed(2);
+  }
+});
+
 document.getElementById("reportForm").addEventListener("submit", async e => {
   e.preventDefault();
+  const rate = getActiveExchangeRate();
   const editId = document.getElementById("reportEditId").value;
   const docId = editId || "rep_" + Date.now();
   const email = (document.getElementById("repEmail")?.value || "").trim().toLowerCase();
-  const amount = Number(document.getElementById("repAmount").value);
+  const rawBdt = Number(document.getElementById("repAmountBdt")?.value || 0);
+  const rawUsd = Number(document.getElementById("repAmount").value || 0);
+  const amount = rawBdt > 0 ? Number((rawBdt / rate).toFixed(2)) : rawUsd;
+  const amountBdt = rawBdt > 0 ? rawBdt : Math.max(0, Number((rawUsd * rate).toFixed(2)));
   const mobileNo = document.getElementById("repMobileNo").value.trim().slice(0, 24);
   const existingRep = editId ? state.reportEntries.find(x => x.id === editId) : null;
   const ownerUid = editId && currentProfile?.role !== "admin"
@@ -2709,6 +2486,8 @@ document.getElementById("reportForm").addEventListener("submit", async e => {
     month: document.getElementById("repMonth").value.trim().slice(0, 30),
     sector: document.getElementById("repSector").value.trim().slice(0, 120),
     amount,
+    amountBdt,
+    amountUsd: Math.max(0, amount),
     status: document.getElementById("repStatus").value,
     revenue: Number(document.getElementById("repRevenue").value || 0),
     expense: Number(document.getElementById("repExpense").value || 0),
@@ -2806,18 +2585,17 @@ function renderInvestorEntries() {
     return;
   }
   const isAdminUser = currentProfile?.role === "admin";
+  const rate = getActiveExchangeRate();
   wrap.innerHTML = `<div class="table-scroll"><table>
-    <thead><tr><th>Mobile No (PK)</th><th>Name</th><th>Investment Sector</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Email</th><th>Date</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Mobile No (PK)</th><th>Name</th><th>Investment Sector</th><th>BDT (&#2547;)</th><th>USD ($) @ &#2547;${rate}</th><th>Email</th><th>Date</th><th>Actions</th></tr></thead>
     <tbody>${rows.map(r => {
-      const bdtVal = Number(r.amountBdt || 0);
-      const isDec = isDecemberEntry(r);
-      const autoUsdHtml = isDec && bdtVal > 0 ? `<div style="font-size:11px;color:#059669;font-weight:700;">@137 = ${fmtUsdPrecise(bdtVal / BDT_TO_USD_RATE)}</div>` : "";
+      const vals = getBdtAndUsdForRecord(r);
       return `<tr>
       <td><strong>${esc(r.mobileNo)}</strong></td>
       <td>${esc(r.investorName)}</td>
       <td>${esc(r.sector || "—")}</td>
-      <td><strong>${fmtBdt(bdtVal)}</strong>${autoUsdHtml}</td>
-      <td><strong style="color:#0284c7;">${fmtMoney(r.amountUsd ?? r.amount ?? 0)}</strong></td>
+      <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong>${vals.needsBdtFix ? `<div style="font-size:10.5px;"><a href="#" onclick="event.preventDefault();convertUsdRecordToBdt('${esc(r.id)}')">&#2547; Set as BDT</a></div>` : ""}</td>
+      <td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong></td>
       <td>${esc(r.email || "—")}</td>
       <td>${esc(r.date || "")}</td>
       <td><div class="action-row">
@@ -2901,11 +2679,32 @@ window.printInvestorRow = id => {
 };
 
 document.getElementById("invAmountBdt")?.addEventListener("input", e => {
+  const rate = getActiveExchangeRate();
   const bdt = Number(e.target.value || 0);
   const usdEl = document.getElementById("invAmountUsd");
   if (usdEl && e.target.value !== "") {
-    usdEl.value = (bdt / BDT_TO_USD_RATE).toFixed(2);
+    usdEl.value = (bdt / rate).toFixed(2);
   }
+});
+
+document.getElementById("invAmountUsd")?.addEventListener("input", e => {
+  const rate = getActiveExchangeRate();
+  const usd = Number(e.target.value || 0);
+  const bdtEl = document.getElementById("invAmountBdt");
+  if (bdtEl && e.target.value !== "") {
+    bdtEl.value = (usd * rate).toFixed(2);
+  }
+});
+
+document.getElementById("btnSwapInvBdtUsd")?.addEventListener("click", () => {
+  const rate = getActiveExchangeRate();
+  const usdEl = document.getElementById("invAmountUsd");
+  const bdtEl = document.getElementById("invAmountBdt");
+  const val = Number(usdEl.value || 0) || Number(bdtEl.value || 0);
+  if (!(val > 0)) return;
+  bdtEl.value = val.toFixed(2);
+  usdEl.value = (val / rate).toFixed(2);
+  toast(`Set BDT ${fmtBdt(val)} → USD ${fmtUsdPrecise(val / rate)} (@ ৳${rate})`);
 });
 
 document.getElementById("investorEntryForm")?.addEventListener("submit", async e => {

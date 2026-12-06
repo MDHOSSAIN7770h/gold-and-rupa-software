@@ -909,6 +909,7 @@
             </div>
             <div class="action-row" style="margin-top:18px;">
               <button id="btnInvestorSubmit" class="btn-pill btn-pill-primary" type="submit">Submit Investor Entry</button>
+              <button id="btnSwapInvBdtUsd" class="btn-pill btn-pill-outline" type="button" title="Move value in USD box into BDT and calculate USD at current rate">Treat USD as BDT</button>
               <button id="btnInvestorCancelEdit" class="btn-pill btn-pill-outline" type="button" hidden>Cancel Edit</button>
               <button id="btnInvestorDownload" class="btn-pill btn-pill-outline" type="button">Download CSV</button>
               <button id="btnInvestorPrint" class="btn-pill btn-pill-outline" type="button">Print</button>
@@ -993,6 +994,7 @@
           </div>
         </div>
         <div class="modal-actions">
+          <button id="btnSwapAssetBdtUsd" class="btn-pill btn-pill-outline" type="button" title="Move value in USD box into BDT and calculate USD at current rate">Treat USD as BDT</button>
           <button class="btn-pill btn-pill-outline" data-close="assetModal" type="button">Cancel</button>
           <button class="btn-pill btn-pill-primary" type="submit">Add</button>
         </div>
@@ -1109,7 +1111,11 @@
             <input id="repSector" type="text" placeholder="e.g. Gold Trading / Agri" />
           </div>
           <div class="field">
-            <label for="repAmount">Amount / Net Profit ($) *</label>
+            <label for="repAmountBdt">Amount / Net Profit BDT (&#2547;)</label>
+            <input id="repAmountBdt" type="number" min="0" step="0.01" placeholder="e.g. 137000" />
+          </div>
+          <div class="field">
+            <label for="repAmount">Amount / Net Profit USD ($) * <small style="color:#0284c7;font-weight:700;">(Auto @ Rate)</small></label>
             <input id="repAmount" type="number" step="0.01" required placeholder="5000.00" />
           </div>
           <div class="field">
@@ -1220,6 +1226,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="app.js?v=5.0"></script>
+  <script type="module" src="app.js?v=5.1"></script>
 </body>
 </html>
