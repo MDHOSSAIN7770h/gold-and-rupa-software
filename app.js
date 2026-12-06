@@ -696,7 +696,7 @@ function getFilteredAssets() {
   const list = state.assets.filter(a =>
     (cat === "all" || a.category === cat) &&
     (st === "all" || a.status === st) &&
-    (!q || [a.name, a.tag, a.custodian, a.location, a.category].some(v => (v || "").toLowerCase().includes(q)))
+    (!q || [a.name, a.tag, a.custodian, a.location, a.category, a.mobileNo, a.email].some(v => (v || "").toLowerCase().includes(q)))
   );
 
   if (sort === "value-desc") list.sort((a, b) => Number(b.cost) - Number(a.cost));
@@ -1156,7 +1156,7 @@ document.getElementById("assetForm").addEventListener("submit", async e => {
     life: Number(document.getElementById("assetLife").value || 5),
     location: category,
     custodian: mobileNo,
-    notes: `BDT ${amountBdt} | Email: ${email}`,
+    notes: email ? `BDT ${amountBdt} | Email: ${email}` : `BDT ${amountBdt}`,
     updatedAt: serverTimestamp(),
     updatedByUid: currentAuthUser.uid,
     updatedByName: currentProfile.displayName
@@ -1164,6 +1164,23 @@ document.getElementById("assetForm").addEventListener("submit", async e => {
   try {
     if (editId) {
       await updateDoc(doc(db, "assets", docId), payload);
+      const repId = "rep_" + docId;
+      if (state.reportEntries.some(r => r.id === repId)) {
+        await updateDoc(doc(db, "reportEntries", repId), {
+          mobileNo,
+          investorName,
+          sector: category,
+          amount: amountUsd,
+          amountBdt,
+          amountUsd,
+          email,
+          date: dateStr,
+          reference: payload.tag,
+          updatedAt: serverTimestamp(),
+          updatedByUid: currentAuthUser.uid,
+          updatedByName: currentProfile.displayName
+        });
+      }
       await updateDoc(doc(db, "users", currentAuthUser.uid), { assetsUpdated: increment(1) });
       await logActivity("ASSET_EDIT", "assets", docId, `Updated ${payload.name} (${mobileNo})`);
       toast("Updated in cloud");
@@ -1325,6 +1342,38 @@ const REPORT_TITLES = {
   deposit: "5. Deposit Amount (PK: Mobile No)"
 };
 
+function normalizeMobile(m) {
+  return String(m || "").replace(/[\s\-()]/g, "").toLowerCase();
+}
+
+function findInvestorByMobile(mobileNo) {
+  const norm = normalizeMobile(mobileNo);
+  if (!norm) return null;
+  return (
+    state.reportEntries.find(r => r.reportType === "investment" && normalizeMobile(r.mobileNo) === norm) ||
+    state.reportEntries.find(r => normalizeMobile(r.mobileNo) === norm) ||
+    state.assets.find(a => normalizeMobile(a.mobileNo || a.custodian) === norm) ||
+    null
+  );
+}
+
+function syncKnownMobileDatalist() {
+  const dl = document.getElementById("knownMobileList");
+  if (!dl) return;
+  const map = new Map();
+  [...state.reportEntries, ...state.assets].forEach(item => {
+    const m = (item.mobileNo || "").trim();
+    if (!m || m.length < 6) return;
+    if (!map.has(m)) {
+      map.set(m, item.investorName || item.name || "");
+    }
+  });
+  dl.innerHTML = [...map.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([m, name]) => `<option value="${esc(m)}">${esc(name)}</option>`)
+    .join("");
+}
+
 function openReportType(type) {
   currentReportType = type || "investment";
   document.querySelectorAll(".nav-sub-btn").forEach(b => b.classList.toggle("active", b.dataset.report === currentReportType));
@@ -1332,13 +1381,29 @@ function openReportType(type) {
   switchView("reports");
 }
 
+window.openReportsForMobile = mobileNo => {
+  const filterInput = document.getElementById("reportMobileFilter");
+  const select = document.getElementById("reportMobileSelect");
+  if (filterInput) filterInput.value = "";
+  openReportType(currentReportType || "investment");
+  if (select && [...select.options].some(o => o.value === mobileNo)) {
+    select.value = mobileNo;
+  } else if (filterInput) {
+    filterInput.value = mobileNo || "";
+  }
+  renderReports();
+};
+
 function getFilteredReportEntries() {
   const typed = (document.getElementById("reportMobileFilter")?.value || "").trim().toLowerCase();
+  const cleanTyped = normalizeMobile(typed);
   const picked = document.getElementById("reportMobileSelect")?.value || "all";
   return state.reportEntries.filter(r => {
     const m = (r.mobileNo || "").toLowerCase();
-    const matchMobile = (!typed || m.includes(typed)) && (picked === "all" || r.mobileNo === picked);
-    return matchMobile;
+    const cleanM = normalizeMobile(r.mobileNo);
+    const matchTyped = !typed || m.includes(typed) || (cleanTyped && cleanM.includes(cleanTyped));
+    const matchPicked = picked === "all" || r.mobileNo === picked || normalizeMobile(r.mobileNo) === normalizeMobile(picked);
+    return matchTyped && matchPicked;
   });
 }
 
@@ -1348,20 +1413,61 @@ function renderReports() {
   heading.textContent = REPORT_TITLES[currentReportType] || REPORT_TITLES.investment;
   document.querySelectorAll(".report-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.reportTab === currentReportType));
   document.querySelectorAll(".nav-sub-btn").forEach(b => b.classList.toggle("active", b.dataset.report === currentReportType));
+  syncKnownMobileDatalist();
 
   // Populate Quick Select Mobile No dropdown (Primary Key list)
   const select = document.getElementById("reportMobileSelect");
   const prevVal = select.value || "all";
-  const uniqueMobiles = [...new Set(state.reportEntries.map(r => r.mobileNo).filter(Boolean))].sort();
+  const allMobiles = [
+    ...state.reportEntries.map(r => (r.mobileNo || "").trim()),
+    ...state.assets.map(a => (a.mobileNo || "").trim())
+  ].filter(m => m.length >= 6);
+  const uniqueMobiles = [...new Set(allMobiles)].sort();
   select.innerHTML = `<option value="all">All Mobile Numbers (${uniqueMobiles.length})</option>` +
     uniqueMobiles.map(m => {
-      const sample = state.reportEntries.find(r => r.mobileNo === m);
-      return `<option value="${esc(m)}">${esc(m)} — ${esc(sample?.investorName || "")}</option>`;
+      const sample = findInvestorByMobile(m);
+      const labelName = sample?.investorName || sample?.name || "";
+      return `<option value="${esc(m)}">${esc(m)}${labelName ? " — " + esc(labelName) : ""}</option>`;
     }).join("");
   select.value = uniqueMobiles.includes(prevVal) ? prevVal : "all";
 
   const scopedAllTypes = getFilteredReportEntries();
   const sumByType = t => scopedAllTypes.filter(r => r.reportType === t).reduce((s, r) => s + Number(r.amount || 0), 0);
+
+  // Primary Key Profile Summary when scoped to a single Mobile No
+  const pkSummaryEl = document.getElementById("reportPkSummary");
+  if (pkSummaryEl) {
+    const typed = (document.getElementById("reportMobileFilter")?.value || "").trim();
+    const scopedMobiles = [...new Set(scopedAllTypes.map(r => r.mobileNo).filter(Boolean))];
+    const activePk = select.value !== "all" ? select.value : (typed && scopedMobiles.length === 1 ? scopedMobiles[0] : "");
+    if (activePk) {
+      const profile = findInvestorByMobile(activePk);
+      const countByType = t => scopedAllTypes.filter(r => r.reportType === t).length;
+      pkSummaryEl.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+          <div>
+            <div style="font-size:11.5px;font-weight:800;color:#0369a1;letter-spacing:0.05em;">PRIMARY KEY PROFILE &bull; MOBILE NO</div>
+            <div style="font-size:1.05rem;font-weight:800;color:#0f172a;margin-top:2px;">${esc(activePk)} &mdash; ${esc(profile?.investorName || profile?.name || "Investor")}</div>
+            <div style="font-size:13px;color:#475569;margin-top:2px;">
+              Sector: <strong>${esc(profile?.sector || profile?.category || "—")}</strong> &bull;
+              Email: <strong>${esc(profile?.email || "Not provided")}</strong>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <span class="pill-tag">Inv: ${countByType("investment")}</span>
+            <span class="pill-tag">P&amp;L: ${countByType("pnl")}</span>
+            <span class="pill-tag">Pay: ${countByType("payment")}</span>
+            <span class="pill-tag">Dist: ${countByType("distribution")}</span>
+            <span class="pill-tag">Dep: ${countByType("deposit")}</span>
+            <button class="mini-btn" type="button" onclick="clearReportMobileFilter()">Show All</button>
+          </div>
+        </div>
+      `;
+      pkSummaryEl.hidden = false;
+    } else {
+      pkSummaryEl.hidden = true;
+    }
+  }
 
   document.getElementById("reportKpiGrid").innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Total Investment</div><div class="kpi-value" style="color:#0284c7;">${fmtMoney(sumByType("investment"))}</div></div>
@@ -1428,19 +1534,59 @@ function renderReports() {
   wrap.innerHTML = `<div class="table-scroll"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
+window.clearReportMobileFilter = () => {
+  const filterInput = document.getElementById("reportMobileFilter");
+  const select = document.getElementById("reportMobileSelect");
+  if (filterInput) filterInput.value = "";
+  if (select) select.value = "all";
+  renderReports();
+};
+
+function autofillReportByMobile(mobileNo) {
+  const match = findInvestorByMobile(mobileNo);
+  if (!match) return;
+  const nameEl = document.getElementById("repInvestorName");
+  const emailEl = document.getElementById("repEmail");
+  const sectorEl = document.getElementById("repSector");
+  const invName = match.investorName || match.name || "";
+  const invEmail = match.email || "";
+  const invSector = match.sector || match.category || "";
+  if (nameEl && (!nameEl.value.trim() || nameEl.dataset.autofilled === "1") && invName) {
+    nameEl.value = invName;
+    nameEl.dataset.autofilled = "1";
+  }
+  if (emailEl && (!emailEl.value.trim() || emailEl.dataset.autofilled === "1") && invEmail) {
+    emailEl.value = invEmail;
+    emailEl.dataset.autofilled = "1";
+  }
+  if (sectorEl && (!sectorEl.value.trim() || sectorEl.dataset.autofilled === "1") && invSector) {
+    sectorEl.value = invSector;
+    sectorEl.dataset.autofilled = "1";
+  }
+}
+
 function openReportModal(presetType) {
+  syncKnownMobileDatalist();
   document.getElementById("reportModalTitle").textContent = "Add Report Entry (Primary Key: Mobile No)";
   document.getElementById("reportForm").reset();
   document.getElementById("reportEditId").value = "";
+  ["repInvestorName", "repEmail", "repSector"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) delete el.dataset.autofilled;
+  });
   document.getElementById("repType").value = presetType || currentReportType;
   document.getElementById("repDate").value = new Date().toISOString().slice(0, 10);
   document.getElementById("repMonth").value = new Date().toISOString().slice(0, 7);
   const activeMobile = document.getElementById("reportMobileSelect")?.value;
-  if (activeMobile && activeMobile !== "all") document.getElementById("repMobileNo").value = activeMobile;
+  if (activeMobile && activeMobile !== "all") {
+    document.getElementById("repMobileNo").value = activeMobile;
+    autofillReportByMobile(activeMobile);
+  }
   document.getElementById("reportModal").hidden = false;
 }
 
 window.editReportEntry = id => {
+  syncKnownMobileDatalist();
   const r = state.reportEntries.find(x => x.id === id);
   if (!r) return;
   document.getElementById("reportModalTitle").textContent = "Edit Report Entry (PK: " + r.mobileNo + ")";
@@ -1448,6 +1594,12 @@ window.editReportEntry = id => {
   document.getElementById("repMobileNo").value = r.mobileNo;
   document.getElementById("repType").value = r.reportType;
   document.getElementById("repInvestorName").value = r.investorName;
+  const repEmailEl = document.getElementById("repEmail");
+  if (repEmailEl) repEmailEl.value = r.email || "";
+  ["repInvestorName", "repEmail", "repSector"].forEach(fid => {
+    const el = document.getElementById(fid);
+    if (el) delete el.dataset.autofilled;
+  });
   document.getElementById("repDate").value = r.date || "";
   document.getElementById("repMonth").value = r.month || "";
   document.getElementById("repSector").value = r.sector || "";
@@ -1508,19 +1660,34 @@ document.getElementById("btnAddReportEntry").addEventListener("click", () => ope
   });
 });
 
+document.getElementById("repMobileNo")?.addEventListener("input", e => {
+  if (!document.getElementById("reportEditId").value) {
+    autofillReportByMobile(e.target.value);
+  }
+});
+
+["repInvestorName", "repEmail", "repSector"].forEach(id => {
+  document.getElementById(id)?.addEventListener("input", e => {
+    delete e.target.dataset.autofilled;
+  });
+});
+
 document.getElementById("reportForm").addEventListener("submit", async e => {
   e.preventDefault();
   const editId = document.getElementById("reportEditId").value;
   const docId = editId || "rep_" + Date.now();
+  const email = (document.getElementById("repEmail")?.value || "").trim().toLowerCase();
+  const amount = Number(document.getElementById("repAmount").value);
   const payload = {
     id: docId,
     mobileNo: document.getElementById("repMobileNo").value.trim().slice(0, 24),
     reportType: document.getElementById("repType").value,
     investorName: document.getElementById("repInvestorName").value.trim().slice(0, 120),
+    email,
     date: document.getElementById("repDate").value,
     month: document.getElementById("repMonth").value.trim().slice(0, 30),
     sector: document.getElementById("repSector").value.trim().slice(0, 120),
-    amount: Number(document.getElementById("repAmount").value),
+    amount,
     status: document.getElementById("repStatus").value,
     revenue: Number(document.getElementById("repRevenue").value || 0),
     expense: Number(document.getElementById("repExpense").value || 0),
@@ -1531,9 +1698,28 @@ document.getElementById("reportForm").addEventListener("submit", async e => {
     updatedByUid: currentAuthUser.uid,
     updatedByName: currentProfile.displayName
   };
+  if (payload.reportType === "investment") {
+    payload.amountUsd = amount;
+  }
   try {
     if (editId) {
       await updateDoc(doc(db, "reportEntries", docId), payload);
+      if (docId.startsWith("rep_")) {
+        const assetId = docId.slice(4);
+        if (state.assets.some(a => a.id === assetId)) {
+          await updateDoc(doc(db, "assets", assetId), {
+            name: payload.investorName,
+            mobileNo: payload.mobileNo,
+            custodian: payload.mobileNo,
+            email: payload.email,
+            ...(payload.sector ? { category: payload.sector, location: payload.sector } : {}),
+            ...(payload.reportType === "investment" ? { cost: payload.amount } : {}),
+            updatedAt: serverTimestamp(),
+            updatedByUid: currentAuthUser.uid,
+            updatedByName: currentProfile.displayName
+          });
+        }
+      }
       await logActivity("REPORT_EDIT", "reportEntries", docId, `Updated ${payload.reportType} for PK ${payload.mobileNo}`);
       toast("Report entry updated");
     } else {
@@ -1571,6 +1757,7 @@ function fmtBdt(n) {
 }
 
 function renderInvestorEntries() {
+  syncKnownMobileDatalist();
   const wrap = document.getElementById("investorTableWrap");
   if (!wrap) return;
   const rows = state.reportEntries.filter(r => r.reportType === "investment");
@@ -1590,11 +1777,58 @@ function renderInvestorEntries() {
       <td>${esc(r.email || "—")}</td>
       <td>${esc(r.date || "")}</td>
       <td><div class="action-row">
+        <button class="mini-btn" onclick="editInvestorEntry('${esc(r.id)}')">Edit</button>
+        <button class="mini-btn" onclick="openReportsForMobile('${esc(r.mobileNo)}')">Reports</button>
         <button class="mini-btn" onclick="printInvestorRow('${esc(r.id)}')">Print</button>
         ${isAdminUser ? `<button class="mini-btn" style="color:#b91c1c;" onclick="deleteReportEntry('${esc(r.id)}')">Del</button>` : ""}
       </div></td>
     </tr>`).join("")}</tbody></table></div>`;
 }
+
+function resetInvestorFormEditState() {
+  const form = document.getElementById("investorEntryForm");
+  if (form) form.reset();
+  const editEl = document.getElementById("invEditId");
+  if (editEl) editEl.value = "";
+  const titleEl = document.getElementById("investorFormTitle");
+  if (titleEl) titleEl.textContent = "Investor Entry Form";
+  const subBtn = document.getElementById("btnInvestorSubmit");
+  if (subBtn) subBtn.textContent = "Submit Investor Entry";
+  const cancelBtn = document.getElementById("btnInvestorCancelEdit");
+  if (cancelBtn) cancelBtn.hidden = true;
+}
+
+window.editInvestorEntry = id => {
+  const r = state.reportEntries.find(x => x.id === id);
+  if (!r) return;
+  document.getElementById("invEditId").value = r.id;
+  document.getElementById("invName").value = r.investorName || "";
+  const sectorSel = document.getElementById("invSector");
+  const secVal = r.sector || "Gold Trading";
+  if (sectorSel && secVal && ![...sectorSel.options].some(o => o.value === secVal)) {
+    const opt = document.createElement("option");
+    opt.value = secVal;
+    opt.textContent = secVal;
+    sectorSel.appendChild(opt);
+  }
+  if (sectorSel) sectorSel.value = secVal;
+  document.getElementById("invAmountBdt").value = r.amountBdt ?? 0;
+  document.getElementById("invAmountUsd").value = r.amountUsd ?? r.amount ?? 0;
+  document.getElementById("invMobileNo").value = r.mobileNo || "";
+  document.getElementById("invEmail").value = r.email || "";
+
+  const titleEl = document.getElementById("investorFormTitle");
+  if (titleEl) titleEl.textContent = "Edit Investor Entry (PK: " + (r.mobileNo || "") + ")";
+  const subBtn = document.getElementById("btnInvestorSubmit");
+  if (subBtn) subBtn.textContent = "Update Investor Entry";
+  const cancelBtn = document.getElementById("btnInvestorCancelEdit");
+  if (cancelBtn) cancelBtn.hidden = false;
+
+  document.getElementById("investorEntryForm")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("invName")?.focus();
+};
+
+document.getElementById("btnInvestorCancelEdit")?.addEventListener("click", resetInvestorFormEditState);
 
 window.printInvestorRow = id => {
   const r = state.reportEntries.find(x => x.id === id);
@@ -1621,33 +1855,67 @@ window.printInvestorRow = id => {
 
 document.getElementById("investorEntryForm")?.addEventListener("submit", async e => {
   e.preventDefault();
-  const docId = "inv_" + Date.now();
+  const editId = document.getElementById("invEditId")?.value || "";
+  const docId = editId || "inv_" + Date.now();
+  const existing = editId ? state.reportEntries.find(x => x.id === editId) : null;
   const amountBdt = Number(document.getElementById("invAmountBdt").value || 0);
   const amountUsd = Number(document.getElementById("invAmountUsd").value || 0);
+  const mobileNo = document.getElementById("invMobileNo").value.trim().slice(0, 24);
+  const investorName = document.getElementById("invName").value.trim().slice(0, 120);
+  const sector = document.getElementById("invSector").value;
+  const email = document.getElementById("invEmail").value.trim().toLowerCase();
   const payload = {
     id: docId,
-    mobileNo: document.getElementById("invMobileNo").value.trim().slice(0, 24),
+    mobileNo,
     reportType: "investment",
-    investorName: document.getElementById("invName").value.trim().slice(0, 120),
-    sector: document.getElementById("invSector").value,
+    investorName,
+    sector,
     amount: amountUsd,
     amountBdt,
     amountUsd,
-    email: document.getElementById("invEmail").value.trim().toLowerCase(),
-    date: new Date().toISOString().slice(0, 10),
-    status: "Active",
-    createdAt: serverTimestamp(),
+    email,
+    date: existing?.date || new Date().toISOString().slice(0, 10),
+    status: existing?.status || "Active",
     updatedAt: serverTimestamp(),
-    createdByUid: currentAuthUser.uid,
-    createdByName: currentProfile.displayName,
     updatedByUid: currentAuthUser.uid,
     updatedByName: currentProfile.displayName
   };
   try {
-    await setDoc(doc(db, "reportEntries", docId), payload);
-    await logActivity("INVESTOR_ADD", "reportEntries", docId, `Investor ${payload.investorName} (${payload.mobileNo}) — ${payload.sector}: BDT ${amountBdt} / USD ${amountUsd}`);
-    document.getElementById("investorEntryForm").reset();
-    toast("Investor entry saved to cloud");
+    if (editId) {
+      await updateDoc(doc(db, "reportEntries", docId), payload);
+      if (docId.startsWith("rep_")) {
+        const assetId = docId.slice(4);
+        if (state.assets.some(a => a.id === assetId)) {
+          await updateDoc(doc(db, "assets", assetId), {
+            name: investorName,
+            category: sector,
+            location: sector,
+            mobileNo,
+            custodian: mobileNo,
+            email,
+            amountBdt,
+            cost: amountUsd,
+            notes: email ? `BDT ${amountBdt} | Email: ${email}` : `BDT ${amountBdt}`,
+            updatedAt: serverTimestamp(),
+            updatedByUid: currentAuthUser.uid,
+            updatedByName: currentProfile.displayName
+          });
+        }
+      }
+      await logActivity("INVESTOR_EDIT", "reportEntries", docId, `Updated investor ${investorName} (${mobileNo}) — ${sector}: BDT ${amountBdt} / USD ${amountUsd}`);
+      resetInvestorFormEditState();
+      toast("Investor entry updated in cloud");
+    } else {
+      await setDoc(doc(db, "reportEntries", docId), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        createdByUid: currentAuthUser.uid,
+        createdByName: currentProfile.displayName
+      });
+      await logActivity("INVESTOR_ADD", "reportEntries", docId, `Investor ${investorName} (${mobileNo}) — ${sector}: BDT ${amountBdt} / USD ${amountUsd}`);
+      resetInvestorFormEditState();
+      toast("Investor entry saved to cloud");
+    }
   } catch (err) {
     toast("Save error: " + err.message);
   }
