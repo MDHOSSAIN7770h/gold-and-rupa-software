@@ -4,13 +4,17 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,
-  onAuthStateChanged
+  onAuthStateChanged,
+  setPersistence,
+  browserLocalPersistence,
+  indexedDBLocalPersistence
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
 import {
   getFirestore,
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -35,8 +39,16 @@ const db = getFirestore(app);
 
 const PRIMARY_ADMIN_EMAIL = "mrahaman27@gmail.com";
 const LANG_KEY = "gold_and_rupa_lang_v1";
+const VIEW_KEY = "gold_and_rupa_view_v1";
+const REPORT_TYPE_KEY = "gold_and_rupa_report_type_v1";
+const PROFILE_CACHE_KEY = "gold_and_rupa_profile_cache_v1";
+const LOGIN_SESSION_KEY = "grt_login_logged_uid";
 const ADMIN_LOCK_SALT = "GRT-LOCK-2026:";
 const ADMIN_LOCK_HASH = "3eb6de552409805ce46ea1c1ecacacad4aca1fdc33cab6b4fd9c79ba0c18de43";
+
+setPersistence(auth, browserLocalPersistence).catch(() =>
+  setPersistence(auth, indexedDBLocalPersistence).catch(() => {})
+);
 
 const I18N = {
   en: {
@@ -158,10 +170,15 @@ const SAMPLE_MAINT = [
   { id: "m3", assetId: "a2", type: "Security Audit", status: "Completed", date: "2026-11-22", cost: 320, notes: "Biometric firmware & lock relay check" }
 ];
 
+const VALID_RESTORE_VIEWS = ["dashboard", "inventory", "investor-entry", "valuation", "reports", "local-business"];
+const VALID_REPORT_TYPES = ["investment", "pnl", "payment", "distribution", "deposit"];
+const savedView = localStorage.getItem(VIEW_KEY);
+const savedReportType = localStorage.getItem(REPORT_TYPE_KEY);
+
 let state = { assets: [], maintenance: [], users: [], activityLogs: [], reportEntries: [] };
 let currentLang = localStorage.getItem(LANG_KEY) || "en";
-let currentView = "dashboard";
-let currentReportType = "investment";
+let currentView = VALID_RESTORE_VIEWS.includes(savedView) ? savedView : "dashboard";
+let currentReportType = VALID_REPORT_TYPES.includes(savedReportType) ? savedReportType : "investment";
 let chartRange = "6m";
 let inventoryMode = window.innerWidth < 680 ? "cards" : "table";
 
@@ -169,8 +186,39 @@ let currentAuthUser = null;
 let currentProfile = null;
 let adminPanelUnlocked = false;
 let bootstrapInProgress = false;
-let loginLoggedForUid = null;
+let userLoggedOutExplicitly = false;
+let activeSyncUid = null;
+let activeSyncRole = null;
+let unsubSelfProfile = null;
 let unsubscribers = [];
+
+function readCachedProfile(uid) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PROFILE_CACHE_KEY) || "null");
+    if (raw && raw.uid === uid && raw.status === "active" && raw.role) return raw;
+  } catch {}
+  return null;
+}
+
+function saveCachedProfile(profile) {
+  try {
+    if (profile && profile.uid) {
+      localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify({
+        uid: profile.uid,
+        email: profile.email || "",
+        displayName: profile.displayName || profile.email || "User",
+        role: profile.role || "staff",
+        status: profile.status || "active"
+      }));
+    }
+  } catch {}
+}
+
+function hideBootLoader() {
+  window.__grtAuthResolved = true;
+  const loader = document.getElementById("authBootLoader");
+  if (loader) loader.hidden = true;
+}
 
 async function verifyAdminLockPassword(input) {
   const data = new TextEncoder().encode(ADMIN_LOCK_SALT + input);
@@ -279,6 +327,9 @@ function switchView(view) {
     }
   }
   currentView = view;
+  if (VALID_RESTORE_VIEWS.includes(view)) {
+    localStorage.setItem(VIEW_KEY, view);
+  }
   document.querySelectorAll(".view-section").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   applyLanguage();
@@ -381,6 +432,7 @@ function showGateError(elId, msg) {
 }
 
 function enterAppShell(user, profile) {
+  hideBootLoader();
   currentAuthUser = user;
   currentProfile = profile;
   document.getElementById("authGate").hidden = true;
@@ -390,16 +442,30 @@ function enterAppShell(user, profile) {
   roleBadge.textContent = profile.role.toUpperCase();
   roleBadge.style.background = profile.role === "admin" ? "var(--gold-soft)" : "var(--sky-100)";
   roleBadge.style.color = profile.role === "admin" ? "#92400e" : "var(--sky-700)";
+  document.querySelectorAll(".view-section").forEach(v => v.classList.toggle("active", v.id === "view-" + currentView));
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === currentView));
+  document.querySelectorAll(".nav-sub-btn").forEach(b => b.classList.toggle("active", b.dataset.report === currentReportType));
+  document.querySelectorAll(".report-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.reportTab === currentReportType));
   applyLanguage();
-  startCloudSync(user, profile);
+  if (activeSyncUid !== user.uid || activeSyncRole !== profile.role) {
+    activeSyncUid = user.uid;
+    activeSyncRole = profile.role;
+    startCloudSync(user, profile);
+  }
 }
 
 function exitToAuthGate(errorMsg = "") {
+  hideBootLoader();
   clearSubscriptions();
+  if (unsubSelfProfile) {
+    try { unsubSelfProfile(); } catch {}
+    unsubSelfProfile = null;
+  }
+  activeSyncUid = null;
+  activeSyncRole = null;
   currentAuthUser = null;
   currentProfile = null;
   adminPanelUnlocked = false;
-  loginLoggedForUid = null;
   updateAdminLockUI();
   state = { assets: [], maintenance: [], users: [], activityLogs: [], reportEntries: [] };
   document.getElementById("appShell").hidden = true;
@@ -408,39 +474,66 @@ function exitToAuthGate(errorMsg = "") {
 }
 
 onAuthStateChanged(auth, async user => {
+  hideBootLoader();
   if (!user) {
-    if (!bootstrapInProgress) exitToAuthGate();
+    if (!bootstrapInProgress) {
+      localStorage.removeItem(PROFILE_CACHE_KEY);
+      exitToAuthGate();
+    }
     return;
   }
   if (bootstrapInProgress) return;
 
+  // Instantly restore UI if cached active profile matches Firebase Auth user
+  const cached = readCachedProfile(user.uid);
+  if (cached && (!currentProfile || currentProfile.uid !== user.uid)) {
+    enterAppShell(user, cached);
+  }
+
+  if (unsubSelfProfile) {
+    try { unsubSelfProfile(); } catch {}
+    unsubSelfProfile = null;
+  }
+
   const userRef = doc(db, "users", user.uid);
-  const unsubSelf = onSnapshot(userRef, async snap => {
+  unsubSelfProfile = onSnapshot(userRef, async snap => {
+    if (userLoggedOutExplicitly) return;
     if (!snap.exists()) {
-      await signOut(auth);
+      if (snap.metadata.fromCache) return;
+      try {
+        const serverSnap = await getDocFromServer(userRef);
+        if (serverSnap.exists()) return;
+      } catch {
+        return;
+      }
+      localStorage.removeItem(PROFILE_CACHE_KEY);
+      await signOut(auth).catch(() => {});
       exitToAuthGate("আপনার অ্যাকাউন্টটি অনুমোদিত নয় বা অ্যাডমিন দ্বারা মুছে ফেলা হয়েছে।");
       return;
     }
     const profile = snap.data();
     if (profile.status !== "active") {
-      await signOut(auth);
+      if (snap.metadata.fromCache) return;
+      localStorage.removeItem(PROFILE_CACHE_KEY);
+      await signOut(auth).catch(() => {});
       exitToAuthGate("আপনার অ্যাকাউন্টটি অ্যাডমিন দ্বারা নিষ্ক্রিয় (Disabled) করা হয়েছে।");
       return;
     }
-    const isFirstLoginEvent = loginLoggedForUid !== user.uid;
+    saveCachedProfile(profile);
     enterAppShell(user, profile);
-    if (isFirstLoginEvent) {
-      loginLoggedForUid = user.uid;
+    if (sessionStorage.getItem(LOGIN_SESSION_KEY) !== user.uid) {
+      sessionStorage.setItem(LOGIN_SESSION_KEY, user.uid);
       try {
         await updateDoc(userRef, { lastLoginAt: serverTimestamp() });
         await logActivity("LOGIN", "auth", user.uid, `Signed in (${profile.email})`);
       } catch {}
     }
-  }, async err => {
-    await signOut(auth);
-    exitToAuthGate("Permission error: " + err.message);
+  }, err => {
+    // Never auto-logout on transient network/stream errors during refresh
+    if (!currentProfile && !readCachedProfile(user.uid)) {
+      toast("Syncing cloud session: " + err.message);
+    }
   });
-  unsubscribers.push(unsubSelf);
 });
 
 // LOGIN & FIRST-TIME ADMIN BOOTSTRAP HANDLERS
@@ -466,6 +559,9 @@ document.getElementById("loginForm").addEventListener("submit", async e => {
   const btn = document.getElementById("btnLoginSubmit");
   btn.disabled = true;
   try {
+    await setPersistence(auth, browserLocalPersistence).catch(() =>
+      setPersistence(auth, indexedDBLocalPersistence).catch(() => {})
+    );
     await signInWithEmailAndPassword(auth, email, pass);
   } catch (err) {
     showGateError("loginError", "লগইন ব্যর্থ হয়েছে: ইমেইল বা পাসওয়ার্ড সঠিক নয়। (" + err.code + ")");
@@ -1079,7 +1175,19 @@ document.getElementById("btnBackupJson")?.addEventListener("click", () => docume
 document.getElementById("openSidebarBtn").addEventListener("click", openDrawer);
 document.getElementById("closeSidebarBtn").addEventListener("click", closeDrawer);
 document.getElementById("sidebarBackdrop").addEventListener("click", closeDrawer);
-document.getElementById("btnSignOut").addEventListener("click", () => signOut(auth));
+document.getElementById("btnSignOut").addEventListener("click", async () => {
+  userLoggedOutExplicitly = true;
+  localStorage.removeItem(PROFILE_CACHE_KEY);
+  localStorage.removeItem(VIEW_KEY);
+  localStorage.removeItem(REPORT_TYPE_KEY);
+  sessionStorage.removeItem(LOGIN_SESSION_KEY);
+  try {
+    await signOut(auth);
+  } finally {
+    userLoggedOutExplicitly = false;
+    exitToAuthGate();
+  }
+});
 
 document.querySelectorAll("[data-coming-soon]").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -1376,6 +1484,9 @@ function syncKnownMobileDatalist() {
 
 function openReportType(type) {
   currentReportType = type || "investment";
+  if (VALID_REPORT_TYPES.includes(currentReportType)) {
+    localStorage.setItem(REPORT_TYPE_KEY, currentReportType);
+  }
   document.querySelectorAll(".nav-sub-btn").forEach(b => b.classList.toggle("active", b.dataset.report === currentReportType));
   document.querySelectorAll(".report-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.reportTab === currentReportType));
   switchView("reports");

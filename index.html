@@ -8,8 +8,17 @@
   <link rel="stylesheet" href="styles.css?v=4.0" />
 </head>
 <body>
+  <!-- SESSION RESTORE LOADER (PREVENTS LOGIN FLASH ON PAGE REFRESH) -->
+  <section id="authBootLoader" class="auth-gate" aria-label="Restoring Session">
+    <div class="auth-card" style="text-align:center;max-width:360px;padding:28px 24px;">
+      <div style="font-size:12px;font-weight:800;letter-spacing:0.08em;color:#d97706;">GOLD AND RUPA TRADING</div>
+      <h2 style="margin:8px 0 6px;font-size:1.15rem;color:#0f172a;">Checking Cloud Session...</h2>
+      <p style="margin:0;font-size:13px;color:#64748b;">Keeping you signed in across page refresh.</p>
+    </div>
+  </section>
+
   <!-- AUTHENTICATION GATE (AUTHORIZED USERS ONLY) -->
-  <section id="authGate" class="auth-gate" aria-label="Authorized Sign In">
+  <section id="authGate" class="auth-gate" aria-label="Authorized Sign In" hidden>
     <div class="auth-card">
       <div class="auth-brand">
         <svg viewBox="0 0 64 64" width="52" height="52" fill="none" aria-hidden="true">
@@ -1078,6 +1087,17 @@
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=4.1"></script>
+  <script>
+    setTimeout(function () {
+      if (!window.__grtAuthResolved) {
+        var loader = document.getElementById("authBootLoader");
+        var gate = document.getElementById("authGate");
+        var shell = document.getElementById("appShell");
+        if (loader) loader.hidden = true;
+        if (shell && shell.hidden && gate) gate.hidden = false;
+      }
+    }, 8000);
+  </script>
+  <script type="module" src="app.js?v=4.2"></script>
 </body>
 </html>
