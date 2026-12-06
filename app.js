@@ -1169,19 +1169,32 @@ function renderDashboard() {
   `;
 }
 
+const BASE_INVESTMENT_SECTORS = [
+  "Gold Trading",
+  "Rupa Trading",
+  "Oil Trading",
+  "Software Development and Selling",
+  "Online Business & Commodity Trading",
+  "Academic Courses Development and Selling",
+  "Land Selling and Flat Share Selling",
+  "Agri",
+  "Digital Products",
+  "Academic Products",
+  "Books Selling",
+  "Audio Book Selling",
+  "Hajj & Umra Package",
+  "Computer & Laptop Business",
+  "Organic Food Products",
+  "Happy Life (No Medicine ||| Natural Therapy)",
+  "eBook Business"
+];
+
 function syncInventoryCategoryFilter(unifiedList) {
   const sel = document.getElementById("filterCategory");
   if (!sel) return;
   const prev = sel.value || "all";
   const cats = [...new Set([
-    "Gold Trading",
-    "Rupa Trading",
-    "Oil Trading",
-    "Software Development and Selling",
-    "Online Business & Commodity Trading",
-    "Academic Courses Development and Selling",
-    "Land Selling and Flat Share Selling",
-    "Agri",
+    ...BASE_INVESTMENT_SECTORS,
     ...unifiedList.map(a => a.category).filter(Boolean)
   ])];
   sel.innerHTML = `<option value="all">All Categories</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
@@ -1530,18 +1543,8 @@ function loadCustomCategories() {
 function syncAssetCategoryOptions(selectedVal = "") {
   const sel = document.getElementById("assetCategory");
   if (!sel) return;
-  const base = [
-    "Gold Trading",
-    "Rupa Trading",
-    "Oil Trading",
-    "Software Development and Selling",
-    "Online Business & Commodity Trading",
-    "Academic Courses Development and Selling",
-    "Land Selling and Flat Share Selling",
-    "Agri"
-  ];
   const fromAssets = state.assets.map(a => a.category).filter(Boolean);
-  const allCats = [...new Set([...base, ...loadCustomCategories(), ...fromAssets])];
+  const allCats = [...new Set([...BASE_INVESTMENT_SECTORS, ...loadCustomCategories(), ...fromAssets])];
   sel.innerHTML = allCats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   if (selectedVal && allCats.includes(selectedVal)) sel.value = selectedVal;
 }
