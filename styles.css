@@ -909,7 +909,9 @@ body.dark-theme .topbar {
   border-bottom: 1px solid rgba(251, 191, 36, 0.42);
 }
 body.dark-theme .topbar-title h2,
-body.dark-theme .topbar-title p {
+body.dark-theme .topbar-title p,
+body.dark-theme .page-heading,
+body.dark-theme .page-subheading {
   color: #f8fafc;
 }
 body.dark-theme .search-box,
@@ -1053,6 +1055,44 @@ body.dark-theme svg text[fill="#475569"] {
   flex: 1 1 140px;
   padding: 9px 12px;
   font-size: 12px;
+}
+
+/* HOME PAGE TOP BAR QURAN VERSE BANNER */
+.topbar-quran-banner {
+  flex: 1 0 100%;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 9px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(180, 83, 9, 0.25);
+  color: #0f172a;
+}
+.topbar-quran-meaning {
+  font-size: 14px;
+  font-weight: 800;
+  color: #78350f;
+  line-height: 1.4;
+}
+.topbar-quran-ref {
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+}
+body.dark-theme .topbar-quran-banner {
+  background: rgba(24, 24, 27, 0.85);
+  border-color: rgba(251, 191, 36, 0.38);
+  color: #fef3c7;
+}
+body.dark-theme .topbar-quran-meaning {
+  color: #fde68a;
+}
+body.dark-theme .topbar-quran-ref {
+  color: #cbd5e1;
 }
 
 
