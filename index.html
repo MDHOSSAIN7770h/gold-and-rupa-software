@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#7dd3fc" />
   <title>GOLD AND RUPA TRADING — Cloud Asset Management</title>
-  <link rel="stylesheet" href="styles.css?v=5.5" />
+  <link rel="stylesheet" href="styles.css?v=5.6" />
 </head>
 <body>
   <!-- SESSION RESTORE LOADER (PREVENTS LOGIN FLASH ON PAGE REFRESH) -->
@@ -625,29 +625,39 @@
       </section>
 
       <!-- VIEW 4: VALUATION & ANALYTICS -->
-      <section id="view-valuation" class="view-section" aria-label="Valuation and Depreciation">
+      <section id="view-valuation" class="view-section" aria-label="Valuation and 5-Year Growth">
         <div class="surface-card valuation-controls">
           <div>
-            <h3>Depreciation &amp; Net Book Value Engine</h3>
-            <p class="card-subtitle">Compare Straight-Line vs. Double-Declining Balance across GOLD AND RUPA TRADING</p>
+            <h3 id="valEngineTitle">5-Year Growth &amp; Valuation Engine</h3>
+            <p class="card-subtitle" id="valEngineSub">Project next 5 years compound/linear growth or depreciation in BDT &amp; USD across GOLD AND RUPA TRADING</p>
           </div>
-          <div class="filter-group inline-group">
-            <label for="depMethod">Model</label>
-            <select id="depMethod">
-              <option value="straight">Straight-Line (SL)</option>
-              <option value="declining">Double-Declining (DDB)</option>
-            </select>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+            <div class="filter-group inline-group">
+              <label for="depMethod">Model</label>
+              <select id="depMethod">
+                <option value="growth-compound" selected>Next 5-Year Compound Growth (CAGR)</option>
+                <option value="growth-linear">Next 5-Year Simple Annual Growth</option>
+                <option value="straight">Depreciation: Straight-Line (SL)</option>
+                <option value="declining">Depreciation: Double-Declining (DDB)</option>
+              </select>
+            </div>
+            <div class="filter-group inline-group" id="valGrowthRateGroup">
+              <label for="valGrowthRate">Annual Growth (%)</label>
+              <input id="valGrowthRate" type="number" min="0" max="500" step="0.5" value="18" style="width:92px;" />
+            </div>
           </div>
         </div>
+
+        <div class="kpi-grid" id="valGrowthKpiGrid" style="margin-bottom:16px;"></div>
 
         <div class="charts-grid">
           <article class="surface-card chart-card">
             <div class="card-header">
               <div>
-                <h4>5-Year Book Value Forecast</h4>
-                <p class="card-subtitle">Projected carrying value</p>
+                <h4 id="forecastChartHeading">Next 5 Years Value Growth Forecast</h4>
+                <p class="card-subtitle" id="forecastChartSub">Projected portfolio value from Now through +5 Years</p>
               </div>
-              <span class="pill-tag" id="depMethodBadge">Straight-Line</span>
+              <span class="pill-tag" id="depMethodBadge">+18% / yr CAGR</span>
             </div>
             <div id="forecastChartWrap" class="chart-canvas-wrap"></div>
           </article>
@@ -655,8 +665,8 @@
           <article class="surface-card chart-card">
             <div class="card-header">
               <div>
-                <h4>Location Capital Distribution</h4>
-                <p class="card-subtitle">Value concentrated by branch &amp; vault</p>
+                <h4>Location &amp; Sector Capital Distribution</h4>
+                <p class="card-subtitle">Unified Asset &amp; Investor capital across branches &amp; sectors</p>
               </div>
               <span class="pill-tag">Sites</span>
             </div>
@@ -667,8 +677,8 @@
         <div class="surface-card">
           <div class="card-header">
             <div>
-              <h4>Asset-by-Asset Depreciation Schedule</h4>
-              <p class="card-subtitle">10% salvage value floor applied automatically</p>
+              <h4 id="valScheduleHeading">Next 5-Year Asset &amp; Capital Schedule</h4>
+              <p class="card-subtitle" id="valScheduleSub">Compounding yearly projections (BDT &amp; USD) or 10% salvage floor depreciation</p>
             </div>
           </div>
           <div id="depTableWrap"></div>
@@ -1536,6 +1546,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="app.js?v=5.4"></script>
+  <script type="module" src="app.js?v=5.6"></script>
 </body>
 </html>

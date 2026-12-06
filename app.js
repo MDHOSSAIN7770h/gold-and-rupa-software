@@ -49,6 +49,8 @@ const PROFILE_CACHE_KEY = "gold_and_rupa_profile_cache_v1";
 const LOGIN_SESSION_KEY = "grt_login_logged_uid";
 const THEME_KEY = "grt_theme_mode_v1";
 const NOTIF_SEEN_KEY = "grt_notif_seen_v1";
+const GROWTH_RATE_KEY = "grt_growth_rate_v1";
+const VAL_MODEL_KEY = "grt_val_model_v1";
 const ADMIN_LOCK_SALT = "GRT-LOCK-2026:";
 const ADMIN_LOCK_HASH = "3eb6de552409805ce46ea1c1ecacacad4aca1fdc33cab6b4fd9c79ba0c18de43";
 
@@ -97,7 +99,7 @@ const I18N = {
     heroTitle: "GOLD, RUPA AND OIL ASSET MANAGEMENT",
     heroDesc: "LET YOUR ASSET WORK FOR YOU",
     heroBtnBrowse: "Browse All Assets",
-    heroBtnVal: "Depreciation Engine",
+    heroBtnVal: "5-Year Growth Engine",
     chartValTitle: "Investment, Profit & Risk Fund Trajectory",
     chartValSub: "Monthly trend from Admin Executive Overview",
     chartDonutTitle: "Capital, Profit & Risk Fund Mix",
@@ -152,7 +154,7 @@ const I18N = {
     heroTitle: "GOLD, RUPA এবং OIL ASSET MANAGEMENT",
     heroDesc: "আপনার সম্পদকে কাজে লাগান — আপনার জন্য",
     heroBtnBrowse: "সব সম্পদ দেখুন",
-    heroBtnVal: "অবচয় ক্যালকুলেটর",
+    heroBtnVal: "৫ বছরের গ্রোথ ক্যালকুলেটর",
     chartValTitle: "বিনিয়োগ, লাভ ও রিস্ক ফান্ড গ্রাফ",
     chartValSub: "অ্যাডমিনের প্রকাশিত মাসিক এক্সিকিউটিভ তথ্য অনুযায়ী",
     chartDonutTitle: "বিনিয়োগ, লাভ ও রিস্ক ফান্ড অনুপাত",
@@ -367,6 +369,16 @@ function calcBookValue(asset, method = "straight", extraYears = 0) {
   }
   const annual = (cost - salvage) / life;
   return Math.max(salvage, cost - annual * Math.min(years, life));
+}
+
+function calcGrowthProjection(baseValue, yearsAhead = 0, annualRatePct = 18, mode = "growth-compound") {
+  const base = Math.max(0, Number(baseValue) || 0);
+  const r = Math.max(0, Number(annualRatePct) || 0) / 100;
+  const t = Math.max(0, Number(yearsAhead) || 0);
+  if (mode === "growth-linear") {
+    return base * (1 + r * t);
+  }
+  return base * Math.pow(1 + r, t);
 }
 
 function toast(msg) {
@@ -1445,49 +1457,200 @@ function renderMaintenance() {
 }
 
 function renderValuation() {
-  const method = document.getElementById("depMethod").value;
-  document.getElementById("depMethodBadge").textContent = method === "straight" ? "Straight-Line" : "Double-Declining";
+  const methodEl = document.getElementById("depMethod");
+  const rateEl = document.getElementById("valGrowthRate");
+  if (!methodEl) return;
 
-  const years = [0, 1, 2, 3, 4];
-  const totals = years.map(y => state.assets.reduce((s, a) => s + calcBookValue(a, method, y), 0));
-  const maxVal = Math.max(1, ...totals);
-  document.getElementById("forecastChartWrap").innerHTML = `
-    <svg viewBox="0 0 420 175" width="100%" height="180" aria-label="5-year forecast chart">
-      ${totals.map((v, i) => {
-        const h = (v / maxVal) * 110;
-        const x = 35 + i * 76;
-        const y = 140 - h;
+  const savedModel = localStorage.getItem(VAL_MODEL_KEY);
+  if (savedModel && [...methodEl.options].some(o => o.value === savedModel) && !methodEl.dataset.initialized) {
+    methodEl.value = savedModel;
+  }
+  methodEl.dataset.initialized = "1";
+
+  if (rateEl && !rateEl.dataset.initialized) {
+    const savedRate = Number(localStorage.getItem(GROWTH_RATE_KEY));
+    if (Number.isFinite(savedRate) && savedRate >= 0) rateEl.value = String(savedRate);
+    rateEl.dataset.initialized = "1";
+  }
+
+  const method = methodEl.value || "growth-compound";
+  const isGrowth = method.startsWith("growth-");
+  const annualRatePct = Math.max(0, Number(rateEl?.value ?? 18) || 0);
+  const activeFxRate = getActiveExchangeRate();
+
+  const rateGroup = document.getElementById("valGrowthRateGroup");
+  if (rateGroup) {
+    rateGroup.style.opacity = isGrowth ? "1" : "0.55";
+  }
+  if (rateEl) rateEl.disabled = !isGrowth;
+
+  const badgeText = method === "growth-compound"
+    ? `+${annualRatePct}% / yr CAGR`
+    : (method === "growth-linear"
+      ? `+${annualRatePct}% / yr Simple`
+      : (method === "straight" ? "Straight-Line" : "Double-Declining"));
+  const badgeEl = document.getElementById("depMethodBadge");
+  if (badgeEl) badgeEl.textContent = badgeText;
+
+  const forecastHeading = document.getElementById("forecastChartHeading");
+  const forecastSub = document.getElementById("forecastChartSub");
+  const schedHeading = document.getElementById("valScheduleHeading");
+  const schedSub = document.getElementById("valScheduleSub");
+  if (forecastHeading) forecastHeading.textContent = isGrowth ? "Next 5 Years Value Growth Forecast" : "5-Year Book Value Forecast";
+  if (forecastSub) forecastSub.textContent = isGrowth ? `Projected capital growth from Now through +5 Years (@ ${annualRatePct}% / yr)` : "Projected carrying value with 10% salvage floor";
+  if (schedHeading) schedHeading.textContent = isGrowth ? "Next 5-Year Asset & Capital Growth Schedule" : "Asset-by-Asset Depreciation Schedule";
+  if (schedSub) schedSub.textContent = isGrowth ? "Yearly compound/simple projections in BDT & USD for each asset and investor entry" : "10% salvage value floor applied automatically";
+
+  const items = getUnifiedAssets();
+  const years = [0, 1, 2, 3, 4, 5];
+
+  const getItemYearValues = (item, yr) => {
+    const vals = getBdtAndUsdForRecord(item);
+    if (isGrowth) {
+      const usd = calcGrowthProjection(vals.usd, yr, annualRatePct, method);
+      const bdt = calcGrowthProjection(vals.bdt > 0 ? vals.bdt : vals.usd * vals.rate, yr, annualRatePct, method);
+      return { bdt, usd };
+    }
+    const depAsset = { ...item, cost: vals.usd };
+    const usd = calcBookValue(depAsset, method, yr);
+    const ratio = vals.usd > 0 ? usd / vals.usd : 0;
+    const bdt = (vals.bdt > 0 ? vals.bdt : vals.usd * vals.rate) * ratio;
+    return { bdt, usd };
+  };
+
+  const totals = years.map(yr => {
+    let usd = 0, bdt = 0;
+    items.forEach(item => {
+      const p = getItemYearValues(item, yr);
+      usd += p.usd;
+      bdt += p.bdt;
+    });
+    return { yr, label: yr === 0 ? "Now" : `+${yr}Y`, usd, bdt };
+  });
+
+  const kpiWrap = document.getElementById("valGrowthKpiGrid");
+  if (kpiWrap) {
+    const nowT = totals[0], y1T = totals[1], y3T = totals[3], y5T = totals[5];
+    const deltaUsd = y5T.usd - nowT.usd;
+    const deltaBdt = y5T.bdt - nowT.bdt;
+    const pctDelta = nowT.usd > 0 ? ((deltaUsd / nowT.usd) * 100).toFixed(1) : "0.0";
+    kpiWrap.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">Current Capital (Now)</span><span class="pill-tag">${items.length} Assets</span></div>
+        <div class="kpi-value" style="color:#92400e;">${fmtBdt(nowT.bdt)}</div>
+        <div class="kpi-foot" style="color:#0284c7;font-weight:700;">${fmtUsdPrecise(nowT.usd)} (@ &#2547;${activeFxRate})</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">Year 1 Forecast (+1Y)</span><span class="pill-tag">+1Y</span></div>
+        <div class="kpi-value" style="color:${isGrowth ? "#059669" : "#0284c7"};">${fmtBdt(y1T.bdt)}</div>
+        <div class="kpi-foot">${fmtUsdPrecise(y1T.usd)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">Year 3 Forecast (+3Y)</span><span class="pill-tag">+3Y</span></div>
+        <div class="kpi-value" style="color:${isGrowth ? "#059669" : "#0284c7"};">${fmtBdt(y3T.bdt)}</div>
+        <div class="kpi-foot">${fmtUsdPrecise(y3T.usd)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">Year 5 Target (+5Y)</span><span class="pill-tag">${Number(pctDelta) >= 0 ? "+" : ""}${pctDelta}%</span></div>
+        <div class="kpi-value" style="color:${isGrowth ? "#059669" : "#dc2626"};">${fmtBdt(y5T.bdt)}</div>
+        <div class="kpi-foot">${fmtUsdPrecise(y5T.usd)} &bull; Net: ${deltaBdt >= 0 ? "+" : ""}${fmtBdt(deltaBdt)}</div>
+      </div>
+    `;
+  }
+
+  const maxVal = Math.max(1, ...totals.map(t => t.usd));
+  const forecastWrap = document.getElementById("forecastChartWrap");
+  forecastWrap.innerHTML = `
+    <svg viewBox="0 0 480 185" width="100%" height="190" aria-label="Next 5-year forecast chart">
+      ${totals.map((t, i) => {
+        const h = Math.max(6, (t.usd / maxVal) * 116);
+        const x = 22 + i * 76;
+        const y = 148 - h;
+        const barColor = isGrowth
+          ? (i === 5 ? "#047857" : (i === 0 ? "#0284c7" : "#10b981"))
+          : (i === 0 ? "#0284c7" : "#38bdf8");
+        const tip = `${t.label}: ${fmtBdt(t.bdt)} (${fmtUsdPrecise(t.usd)})`;
         return `
-          <rect x="${x}" y="${y.toFixed(1)}" width="44" height="${h.toFixed(1)}" rx="8" fill="${i === 0 ? "#0284c7" : "#38bdf8"}" />
-          <text x="${x + 22}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">${fmtMoney(v)}</text>
-          <text x="${x + 22}" y="160" text-anchor="middle" font-size="11" font-weight="600" fill="#64748b">${i === 0 ? "Now" : "+" + i + "Y"}</text>
+          <g class="chart-pt" data-tip="${esc(tip)}" style="cursor:pointer;">
+            <rect x="${x}" y="${y.toFixed(1)}" width="46" height="${h.toFixed(1)}" rx="8" fill="${barColor}" />
+            <text x="${x + 23}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">${fmtMoney(t.usd)}</text>
+            <text x="${x + 23}" y="168" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">${esc(t.label)}</text>
+          </g>
         `;
       }).join("")}
     </svg>
+    <div id="valForecastTooltip" class="chart-tooltip"></div>
   `;
+  forecastWrap.querySelectorAll(".chart-pt").forEach(pt => {
+    pt.addEventListener("mouseenter", () => {
+      const tip = document.getElementById("valForecastTooltip");
+      if (!tip) return;
+      tip.textContent = pt.dataset.tip;
+      tip.style.opacity = "1";
+      tip.style.left = "14px";
+      tip.style.top = "14px";
+    });
+    pt.addEventListener("mouseleave", () => {
+      const tip = document.getElementById("valForecastTooltip");
+      if (tip) tip.style.opacity = "0";
+    });
+  });
 
   const byLoc = {};
-  state.assets.forEach(a => byLoc[a.location || "Unassigned"] = (byLoc[a.location || "Unassigned"] || 0) + Number(a.cost || 0));
-  const locEntries = Object.entries(byLoc).sort((a, b) => b[1] - a[1]);
-  const topLoc = Math.max(1, ...locEntries.map(([, v]) => v));
+  items.forEach(a => {
+    const loc = a.location || a.category || "Unassigned";
+    const vals = getBdtAndUsdForRecord(a);
+    if (!byLoc[loc]) byLoc[loc] = { usd: 0, bdt: 0 };
+    byLoc[loc].usd += vals.usd;
+    byLoc[loc].bdt += vals.bdt > 0 ? vals.bdt : vals.usd * vals.rate;
+  });
+  const locEntries = Object.entries(byLoc).sort((a, b) => b[1].usd - a[1].usd);
+  const topLoc = Math.max(1, ...locEntries.map(([, v]) => v.usd));
   document.getElementById("locationBarsWrap").innerHTML = locEntries.map(([loc, val]) => `
     <div>
-      <div class="bar-item-top"><span>${esc(loc)}</span><span>${fmtMoney(val)}</span></div>
-      <div class="bar-track"><div class="bar-fill" style="width:${Math.round((val / topLoc) * 100)}%"></div></div>
+      <div class="bar-item-top"><span>${esc(loc)}</span><span>${fmtBdt(val.bdt)} &bull; ${fmtMoney(val.usd)}</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.round((val.usd / topLoc) * 100)}%"></div></div>
     </div>
   `).join("") || "<p style='color:#64748b'>No locations yet.</p>";
 
-  document.getElementById("depTableWrap").innerHTML = `<div class="table-scroll"><table>
-    <thead><tr><th>Tag</th><th>Asset</th><th>Original Cost</th><th>Life</th><th>Book Value</th><th>Depreciated</th></tr></thead>
-    <tbody>${state.assets.map(a => {
-      const book = calcBookValue(a, method);
-      return `<tr>
-        <td><strong>${esc(a.tag)}</strong></td><td>${esc(a.name)}</td>
-        <td>${fmtMoney(a.cost)}</td><td>${esc(a.life || 5)} yrs</td>
-        <td><strong style="color:#0284c7;">${fmtMoney(book)}</strong></td>
-        <td>${fmtMoney(a.cost - book)}</td>
-      </tr>`;
-    }).join("")}</tbody></table></div>`;
+  if (isGrowth) {
+    document.getElementById("depTableWrap").innerHTML = `<div class="table-scroll"><table>
+      <thead><tr><th>Tag</th><th>Asset / Investor</th><th>Now (BDT / USD)</th><th>Rate</th><th>+1Y</th><th>+3Y</th><th>+5Y Forecast</th><th>5-Yr Gain</th></tr></thead>
+      <tbody>${items.map(a => {
+        const y0 = getItemYearValues(a, 0);
+        const y1 = getItemYearValues(a, 1);
+        const y3 = getItemYearValues(a, 3);
+        const y5 = getItemYearValues(a, 5);
+        const gainBdt = y5.bdt - y0.bdt;
+        const gainUsd = y5.usd - y0.usd;
+        return `<tr>
+          <td><strong>${esc(a.tag)}</strong></td>
+          <td>${esc(a.name)}</td>
+          <td><strong style="color:#92400e;">${fmtBdt(y0.bdt)}</strong><div style="font-size:11px;color:#0284c7;">${fmtUsdPrecise(y0.usd)}</div></td>
+          <td><span class="pill-tag">+${annualRatePct}%</span></td>
+          <td>${fmtBdt(y1.bdt)}<div style="font-size:11px;color:#64748b;">${fmtUsdPrecise(y1.usd)}</div></td>
+          <td>${fmtBdt(y3.bdt)}<div style="font-size:11px;color:#64748b;">${fmtUsdPrecise(y3.usd)}</div></td>
+          <td><strong style="color:#059669;">${fmtBdt(y5.bdt)}</strong><div style="font-size:11px;color:#0284c7;font-weight:700;">${fmtUsdPrecise(y5.usd)}</div></td>
+          <td><strong style="color:#059669;">+${fmtBdt(gainBdt)}</strong><div style="font-size:11px;color:#059669;">+${fmtUsdPrecise(gainUsd)}</div></td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">No assets or investor entries yet.</td></tr>`}</tbody></table></div>`;
+  } else {
+    document.getElementById("depTableWrap").innerHTML = `<div class="table-scroll"><table>
+      <thead><tr><th>Tag</th><th>Asset</th><th>Original Cost</th><th>Life</th><th>Book Value Now</th><th>+5Y Forecast</th><th>Depreciated</th></tr></thead>
+      <tbody>${items.map(a => {
+        const vals = getBdtAndUsdForRecord(a);
+        const book = calcBookValue({ ...a, cost: vals.usd }, method, 0);
+        const y5 = calcBookValue({ ...a, cost: vals.usd }, method, 5);
+        return `<tr>
+          <td><strong>${esc(a.tag)}</strong></td><td>${esc(a.name)}</td>
+          <td>${fmtMoney(vals.usd)}<div style="font-size:11px;color:#64748b;">${fmtBdt(vals.bdt)}</div></td>
+          <td>${esc(a.life || 5)} yrs</td>
+          <td><strong style="color:#0284c7;">${fmtMoney(book)}</strong></td>
+          <td><strong style="color:#0369a1;">${fmtMoney(y5)}</strong></td>
+          <td>${fmtMoney(vals.usd - book)}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">No assets yet.</td></tr>`}</tbody></table></div>`;
+  }
 }
 
 function renderAdminPanel() {
@@ -1875,7 +2038,15 @@ document.getElementById("globalSearch").addEventListener("input", () => {
 document.getElementById("filterCategory").addEventListener("change", renderInventory);
 document.getElementById("filterStatus").addEventListener("change", renderInventory);
 document.getElementById("sortAssets").addEventListener("change", renderInventory);
-document.getElementById("depMethod").addEventListener("change", renderValuation);
+document.getElementById("depMethod").addEventListener("change", () => {
+  localStorage.setItem(VAL_MODEL_KEY, document.getElementById("depMethod").value);
+  renderValuation();
+});
+document.getElementById("valGrowthRate")?.addEventListener("input", () => {
+  const val = Math.max(0, Number(document.getElementById("valGrowthRate").value || 0));
+  localStorage.setItem(GROWTH_RATE_KEY, String(val));
+  renderValuation();
+});
 document.getElementById("filterReportUser").addEventListener("change", renderAdminPanel);
 
 document.getElementById("btnAddAssetCategory")?.addEventListener("click", () => {
