@@ -1024,8 +1024,12 @@
                 <input id="invAmountBdt" type="number" min="0" step="0.01" required placeholder="e.g. 500000" />
               </div>
               <div class="field">
-                <label for="invAmountUsd">Invested Amount USD ($) * <small style="color:#0284c7;font-weight:700;">(Auto @ 137 BDT = $1)</small></label>
-                <input id="invAmountUsd" type="number" min="0" step="0.01" required placeholder="Auto-calculated at 137 BDT = $1" />
+                <label for="invRate">BDT to USD Conversion Rate *</label>
+                <input id="invRate" type="number" min="1" step="0.01" required value="137" placeholder="e.g. 137" />
+              </div>
+              <div class="field">
+                <label for="invAmountUsd">Invested Amount USD ($) * <small id="invRateHint" style="color:#0284c7;font-weight:700;">(Auto @ Rate)</small></label>
+                <input id="invAmountUsd" type="number" min="0" step="0.01" required placeholder="Auto-calculated from BDT & Rate" />
               </div>
               <div class="field">
                 <label for="invMobileNo">Mobile No (Primary Key) *</label>
@@ -1098,8 +1102,12 @@
             <input id="assetAmountBdt" type="number" min="0" step="0.01" required placeholder="e.g. 500000" />
           </div>
           <div class="field">
-            <label for="assetCost">Invested Amount USD ($) * <small style="color:#0284c7;font-weight:700;">(Auto @ 137 BDT = $1)</small></label>
-            <input id="assetCost" type="number" min="0" step="0.01" required placeholder="Auto @ 137 BDT = $1" />
+            <label for="assetRate">BDT to USD Conversion Rate *</label>
+            <input id="assetRate" type="number" min="1" step="0.01" required value="137" placeholder="e.g. 137" />
+          </div>
+          <div class="field field-full">
+            <label for="assetCost">Invested Amount USD ($) * <small id="assetRateHint" style="color:#0284c7;font-weight:700;">(Auto @ Rate)</small></label>
+            <input id="assetCost" type="number" min="0" step="0.01" required placeholder="Auto-calculated from BDT & Rate" />
           </div>
           <div class="field field-full">
             <label for="assetCategory">Investment Category *</label>
@@ -1140,7 +1148,7 @@
         <div class="modal-actions">
           <button id="btnSwapAssetBdtUsd" class="btn-pill btn-pill-outline" type="button" title="Move value in USD box into BDT and calculate USD at current rate">Treat USD as BDT</button>
           <button class="btn-pill btn-pill-outline" data-close="assetModal" type="button">Cancel</button>
-          <button class="btn-pill btn-pill-primary" type="submit">Add</button>
+          <button id="btnAssetSubmit" class="btn-pill btn-pill-primary" type="submit">Add</button>
         </div>
       </form>
     </div>
@@ -1259,6 +1267,10 @@
             <input id="repAmountBdt" type="number" min="0" step="0.01" placeholder="e.g. 137000" />
           </div>
           <div class="field">
+            <label for="repRate">BDT to USD Conversion Rate</label>
+            <input id="repRate" type="number" min="1" step="0.01" value="137" placeholder="e.g. 137" />
+          </div>
+          <div class="field field-full">
             <label for="repAmount">Amount / Net Profit USD ($) * <small style="color:#0284c7;font-weight:700;">(Auto @ Rate)</small></label>
             <input id="repAmount" type="number" step="0.01" required placeholder="5000.00" />
           </div>
@@ -1370,6 +1382,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="app.js?v=5.2"></script>
+  <script type="module" src="app.js?v=5.3"></script>
 </body>
 </html>

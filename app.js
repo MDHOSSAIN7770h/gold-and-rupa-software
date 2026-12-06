@@ -243,16 +243,29 @@ function getActiveExchangeRate() {
 }
 
 function getBdtAndUsdForRecord(item) {
-  const rate = getActiveExchangeRate();
+  const activeRate = getActiveExchangeRate();
   const rawBdt = Number(item?.amountBdt || 0);
   const rawUsd = Number(item?.cost ?? item?.amountUsd ?? item?.amount ?? 0);
+  if (rawBdt > 0 && rawUsd !== 0) {
+    return {
+      bdt: rawBdt,
+      usd: rawUsd,
+      rate: Number((rawBdt / Math.abs(rawUsd)).toFixed(2)),
+      needsBdtFix: false
+    };
+  }
   if (rawBdt > 0) {
-    return { bdt: rawBdt, usd: Number((rawBdt / rate).toFixed(2)), rate, needsBdtFix: false };
+    return { bdt: rawBdt, usd: Number((rawBdt / activeRate).toFixed(2)), rate: activeRate, needsBdtFix: false };
   }
   if (rawUsd !== 0) {
-    return { bdt: Number((rawUsd * rate).toFixed(2)), usd: rawUsd, rate, needsBdtFix: rawUsd > 0 };
+    return { bdt: Number((rawUsd * activeRate).toFixed(2)), usd: rawUsd, rate: activeRate, needsBdtFix: rawUsd > 0 };
   }
-  return { bdt: 0, usd: 0, rate, needsBdtFix: false };
+  return { bdt: 0, usd: 0, rate: activeRate, needsBdtFix: false };
+}
+
+function getFormRate(inputId) {
+  const v = Number(document.getElementById(inputId)?.value || 0);
+  return v > 0 ? v : getActiveExchangeRate();
 }
 
 function isDecemberEntry(item) {
@@ -1552,13 +1565,22 @@ function syncAssetCategoryOptions(selectedVal = "") {
 window.openEdit = id => {
   const a = getUnifiedAssets().find(x => x.id === id);
   if (!a) return;
+  const bdtVal = Number(a.amountBdt ?? 0);
+  const usdVal = getRowEffectiveUsd(a);
+  const impliedRate = (bdtVal > 0 && usdVal > 0) ? Number((bdtVal / usdVal).toFixed(2)) : getActiveExchangeRate();
   document.getElementById("assetModalTitle").textContent = "Edit Investor / Asset";
   document.getElementById("assetEditId").value = a.id;
   document.getElementById("assetName").value = a.name || "";
   document.getElementById("assetMobileNo").value = a.mobileNo || a.custodian || "";
   document.getElementById("assetEmail").value = a.email || "";
-  document.getElementById("assetAmountBdt").value = a.amountBdt ?? 0;
-  document.getElementById("assetCost").value = getRowEffectiveUsd(a);
+  document.getElementById("assetAmountBdt").value = bdtVal;
+  const rateEl = document.getElementById("assetRate");
+  if (rateEl) rateEl.value = impliedRate;
+  document.getElementById("assetCost").value = usdVal;
+  const hintEl = document.getElementById("assetRateHint");
+  if (hintEl) hintEl.textContent = `(Auto @ ${impliedRate} BDT = $1)`;
+  const subBtn = document.getElementById("btnAssetSubmit");
+  if (subBtn) subBtn.textContent = "Update";
   syncAssetCategoryOptions(a.category);
   document.getElementById("assetTag").value = a.tag || "";
   document.getElementById("assetStatus").value = a.status || "Active";
@@ -1673,9 +1695,16 @@ window.deleteUserAccount = async (uid, email) => {
 };
 
 function openAddAsset() {
+  const rate = getActiveExchangeRate();
   document.getElementById("assetModalTitle").textContent = "New Asset / Investor";
   document.getElementById("assetForm").reset();
   document.getElementById("assetEditId").value = "";
+  const rateEl = document.getElementById("assetRate");
+  if (rateEl) rateEl.value = rate;
+  const hintEl = document.getElementById("assetRateHint");
+  if (hintEl) hintEl.textContent = `(Auto @ ${rate} BDT = $1)`;
+  const subBtn = document.getElementById("btnAssetSubmit");
+  if (subBtn) subBtn.textContent = "Add";
   syncAssetCategoryOptions();
   document.getElementById("assetTag").value = "GRT-AST-" + (1001 + state.assets.length);
   document.getElementById("assetStatus").value = "Active";
@@ -1824,17 +1853,22 @@ window.convertUsdRecordToBdt = async id => {
   }
 };
 
-document.getElementById("assetAmountBdt")?.addEventListener("input", e => {
-  const rate = getActiveExchangeRate();
-  const bdt = Number(e.target.value || 0);
+function syncAssetBdtFromRate() {
+  const rate = getFormRate("assetRate");
+  const hintEl = document.getElementById("assetRateHint");
+  if (hintEl) hintEl.textContent = `(Auto @ ${rate} BDT = $1)`;
+  const bdtEl = document.getElementById("assetAmountBdt");
   const costEl = document.getElementById("assetCost");
-  if (costEl && e.target.value !== "") {
-    costEl.value = (bdt / rate).toFixed(2);
+  if (bdtEl && costEl && bdtEl.value !== "") {
+    costEl.value = (Number(bdtEl.value || 0) / rate).toFixed(2);
   }
-});
+}
+
+document.getElementById("assetAmountBdt")?.addEventListener("input", syncAssetBdtFromRate);
+document.getElementById("assetRate")?.addEventListener("input", syncAssetBdtFromRate);
 
 document.getElementById("assetCost")?.addEventListener("input", e => {
-  const rate = getActiveExchangeRate();
+  const rate = getFormRate("assetRate");
   const usd = Number(e.target.value || 0);
   const bdtEl = document.getElementById("assetAmountBdt");
   if (bdtEl && e.target.value !== "") {
@@ -1843,7 +1877,7 @@ document.getElementById("assetCost")?.addEventListener("input", e => {
 });
 
 document.getElementById("btnSwapAssetBdtUsd")?.addEventListener("click", () => {
-  const rate = getActiveExchangeRate();
+  const rate = getFormRate("assetRate");
   const costEl = document.getElementById("assetCost");
   const bdtEl = document.getElementById("assetAmountBdt");
   const val = Number(costEl.value || 0) || Number(bdtEl.value || 0);
@@ -1855,13 +1889,14 @@ document.getElementById("btnSwapAssetBdtUsd")?.addEventListener("click", () => {
 
 document.getElementById("assetForm").addEventListener("submit", async e => {
   e.preventDefault();
+  const rate = getFormRate("assetRate");
   const editId = document.getElementById("assetEditId").value;
   const docId = editId || "a" + Date.now();
   const mobileNo = document.getElementById("assetMobileNo").value.trim().slice(0, 24);
   const email = document.getElementById("assetEmail").value.trim().toLowerCase();
   const amountBdt = Number(document.getElementById("assetAmountBdt").value || 0);
   const rawUsd = Number(document.getElementById("assetCost").value || 0);
-  const amountUsd = rawUsd > 0 ? rawUsd : (amountBdt > 0 ? Number((amountBdt / BDT_TO_USD_RATE).toFixed(2)) : 0);
+  const amountUsd = rawUsd > 0 ? rawUsd : (amountBdt > 0 ? Number((amountBdt / rate).toFixed(2)) : 0);
   const investorName = document.getElementById("assetName").value.trim().slice(0, 200);
   const category = document.getElementById("assetCategory").value;
   const dateStr = document.getElementById("assetDate").value || new Date().toISOString().slice(0, 10);
@@ -2334,6 +2369,8 @@ function openReportModal(presetType) {
   document.getElementById("reportModalTitle").textContent = "Add Report Entry (Primary Key: Mobile No)";
   document.getElementById("reportForm").reset();
   document.getElementById("reportEditId").value = "";
+  const repRateEl = document.getElementById("repRate");
+  if (repRateEl) repRateEl.value = getActiveExchangeRate();
   ["repInvestorName", "repEmail", "repSector"].forEach(id => {
     const el = document.getElementById(id);
     if (el) delete el.dataset.autofilled;
@@ -2356,6 +2393,8 @@ window.editReportEntry = id => {
   syncKnownMobileDatalist();
   const r = state.reportEntries.find(x => x.id === id);
   if (!r) return;
+  const bdtVal = r.amountBdt ?? getBdtAndUsdForRecord(r).bdt;
+  const impliedRate = (bdtVal > 0 && Number(r.amount) > 0) ? Number((bdtVal / Math.abs(Number(r.amount))).toFixed(2)) : getActiveExchangeRate();
   document.getElementById("reportModalTitle").textContent = "Edit Report Entry (PK: " + r.mobileNo + ")";
   document.getElementById("reportEditId").value = r.id;
   document.getElementById("repMobileNo").value = r.mobileNo;
@@ -2372,7 +2411,9 @@ window.editReportEntry = id => {
   document.getElementById("repDate").value = r.date || "";
   document.getElementById("repMonth").value = r.month || "";
   document.getElementById("repSector").value = r.sector || "";
-  document.getElementById("repAmountBdt").value = r.amountBdt ?? getBdtAndUsdForRecord(r).bdt;
+  const repRateEl = document.getElementById("repRate");
+  if (repRateEl) repRateEl.value = impliedRate;
+  document.getElementById("repAmountBdt").value = bdtVal;
   document.getElementById("repAmount").value = r.amount;
   document.getElementById("repStatus").value = r.status;
   document.getElementById("repRevenue").value = r.revenue ?? "";
@@ -2446,17 +2487,20 @@ document.getElementById("repMobileNo")?.addEventListener("input", e => {
   });
 });
 
-document.getElementById("repAmountBdt")?.addEventListener("input", e => {
-  const rate = getActiveExchangeRate();
-  const bdt = Number(e.target.value || 0);
+function syncRepBdtFromRate() {
+  const rate = getFormRate("repRate");
+  const bdtEl = document.getElementById("repAmountBdt");
   const usdEl = document.getElementById("repAmount");
-  if (usdEl && e.target.value !== "") {
-    usdEl.value = (bdt / rate).toFixed(2);
+  if (bdtEl && usdEl && bdtEl.value !== "") {
+    usdEl.value = (Number(bdtEl.value || 0) / rate).toFixed(2);
   }
-});
+}
+
+document.getElementById("repAmountBdt")?.addEventListener("input", syncRepBdtFromRate);
+document.getElementById("repRate")?.addEventListener("input", syncRepBdtFromRate);
 
 document.getElementById("repAmount")?.addEventListener("input", e => {
-  const rate = getActiveExchangeRate();
+  const rate = getFormRate("repRate");
   const usd = Number(e.target.value || 0);
   const bdtEl = document.getElementById("repAmountBdt");
   if (bdtEl && e.target.value !== "") {
@@ -2466,13 +2510,13 @@ document.getElementById("repAmount")?.addEventListener("input", e => {
 
 document.getElementById("reportForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const rate = getActiveExchangeRate();
+  const rate = getFormRate("repRate");
   const editId = document.getElementById("reportEditId").value;
   const docId = editId || "rep_" + Date.now();
   const email = (document.getElementById("repEmail")?.value || "").trim().toLowerCase();
   const rawBdt = Number(document.getElementById("repAmountBdt")?.value || 0);
   const rawUsd = Number(document.getElementById("repAmount").value || 0);
-  const amount = rawBdt > 0 ? Number((rawBdt / rate).toFixed(2)) : rawUsd;
+  const amount = rawUsd !== 0 ? rawUsd : (rawBdt > 0 ? Number((rawBdt / rate).toFixed(2)) : 0);
   const amountBdt = rawBdt > 0 ? rawBdt : Math.max(0, Number((rawUsd * rate).toFixed(2)));
   const mobileNo = document.getElementById("repMobileNo").value.trim().slice(0, 24);
   const existingRep = editId ? state.reportEntries.find(x => x.id === editId) : null;
@@ -2612,10 +2656,15 @@ function renderInvestorEntries() {
 }
 
 function resetInvestorFormEditState() {
+  const rate = getActiveExchangeRate();
   const form = document.getElementById("investorEntryForm");
   if (form) form.reset();
   const editEl = document.getElementById("invEditId");
   if (editEl) editEl.value = "";
+  const rateEl = document.getElementById("invRate");
+  if (rateEl) rateEl.value = rate;
+  const hintEl = document.getElementById("invRateHint");
+  if (hintEl) hintEl.textContent = `(Auto @ ${rate} BDT = $1)`;
   const titleEl = document.getElementById("investorFormTitle");
   if (titleEl) titleEl.textContent = "Investor Entry Form";
   const subBtn = document.getElementById("btnInvestorSubmit");
@@ -2627,6 +2676,9 @@ function resetInvestorFormEditState() {
 window.editInvestorEntry = id => {
   const r = state.reportEntries.find(x => x.id === id);
   if (!r) return;
+  const bdtVal = Number(r.amountBdt ?? 0);
+  const usdVal = Number(r.amountUsd ?? r.amount ?? 0);
+  const impliedRate = (bdtVal > 0 && usdVal > 0) ? Number((bdtVal / usdVal).toFixed(2)) : getActiveExchangeRate();
   document.getElementById("invEditId").value = r.id;
   document.getElementById("invName").value = r.investorName || "";
   const sectorSel = document.getElementById("invSector");
@@ -2638,8 +2690,12 @@ window.editInvestorEntry = id => {
     sectorSel.appendChild(opt);
   }
   if (sectorSel) sectorSel.value = secVal;
-  document.getElementById("invAmountBdt").value = r.amountBdt ?? 0;
-  document.getElementById("invAmountUsd").value = r.amountUsd ?? r.amount ?? 0;
+  document.getElementById("invAmountBdt").value = bdtVal;
+  const rateEl = document.getElementById("invRate");
+  if (rateEl) rateEl.value = impliedRate;
+  document.getElementById("invAmountUsd").value = usdVal;
+  const hintEl = document.getElementById("invRateHint");
+  if (hintEl) hintEl.textContent = `(Auto @ ${impliedRate} BDT = $1)`;
   document.getElementById("invMobileNo").value = r.mobileNo || "";
   document.getElementById("invEmail").value = r.email || "";
   const invOwnerEl = document.getElementById("invOwnerUid");
@@ -2681,17 +2737,22 @@ window.printInvestorRow = id => {
   document.getElementById("detailModal").hidden = false;
 };
 
-document.getElementById("invAmountBdt")?.addEventListener("input", e => {
-  const rate = getActiveExchangeRate();
-  const bdt = Number(e.target.value || 0);
+function syncInvBdtFromRate() {
+  const rate = getFormRate("invRate");
+  const hintEl = document.getElementById("invRateHint");
+  if (hintEl) hintEl.textContent = `(Auto @ ${rate} BDT = $1)`;
+  const bdtEl = document.getElementById("invAmountBdt");
   const usdEl = document.getElementById("invAmountUsd");
-  if (usdEl && e.target.value !== "") {
-    usdEl.value = (bdt / rate).toFixed(2);
+  if (bdtEl && usdEl && bdtEl.value !== "") {
+    usdEl.value = (Number(bdtEl.value || 0) / rate).toFixed(2);
   }
-});
+}
+
+document.getElementById("invAmountBdt")?.addEventListener("input", syncInvBdtFromRate);
+document.getElementById("invRate")?.addEventListener("input", syncInvBdtFromRate);
 
 document.getElementById("invAmountUsd")?.addEventListener("input", e => {
-  const rate = getActiveExchangeRate();
+  const rate = getFormRate("invRate");
   const usd = Number(e.target.value || 0);
   const bdtEl = document.getElementById("invAmountBdt");
   if (bdtEl && e.target.value !== "") {
@@ -2700,7 +2761,7 @@ document.getElementById("invAmountUsd")?.addEventListener("input", e => {
 });
 
 document.getElementById("btnSwapInvBdtUsd")?.addEventListener("click", () => {
-  const rate = getActiveExchangeRate();
+  const rate = getFormRate("invRate");
   const usdEl = document.getElementById("invAmountUsd");
   const bdtEl = document.getElementById("invAmountBdt");
   const val = Number(usdEl.value || 0) || Number(bdtEl.value || 0);
@@ -2712,12 +2773,13 @@ document.getElementById("btnSwapInvBdtUsd")?.addEventListener("click", () => {
 
 document.getElementById("investorEntryForm")?.addEventListener("submit", async e => {
   e.preventDefault();
+  const rate = getFormRate("invRate");
   const editId = document.getElementById("invEditId")?.value || "";
   const docId = editId || "inv_" + Date.now();
   const existing = editId ? state.reportEntries.find(x => x.id === editId) : null;
   const amountBdt = Number(document.getElementById("invAmountBdt").value || 0);
   const rawUsd = Number(document.getElementById("invAmountUsd").value || 0);
-  const amountUsd = rawUsd > 0 ? rawUsd : (amountBdt > 0 ? Number((amountBdt / BDT_TO_USD_RATE).toFixed(2)) : 0);
+  const amountUsd = rawUsd > 0 ? rawUsd : (amountBdt > 0 ? Number((amountBdt / rate).toFixed(2)) : 0);
   const mobileNo = document.getElementById("invMobileNo").value.trim().slice(0, 24);
   const investorName = document.getElementById("invName").value.trim().slice(0, 120);
   const sector = document.getElementById("invSector").value;
