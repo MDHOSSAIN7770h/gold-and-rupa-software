@@ -375,19 +375,92 @@
           </div>
         </div>
 
+        <div class="surface-card" id="execOverviewToolbar" style="margin-bottom:16px;padding:14px 18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+          <div>
+            <span class="pill-tag">ADMIN VERIFIED &bull; VISIBLE TO ALL USERS</span>
+            <h3 id="execSelectedMonthHeading" style="margin:6px 0 2px;font-size:1.15rem;">Executive Overview Summary</h3>
+            <p id="execSelectedMeta" class="card-subtitle" style="margin:0;">Monthly investment, exchange rate, actual profit &amp; risk fund reserves</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+            <div class="filter-group inline-group">
+              <label for="execMonthFilter">Select Month</label>
+              <select id="execMonthFilter">
+                <option value="latest">Latest Month</option>
+              </select>
+            </div>
+            <button id="btnToggleExecAdminForm" class="btn-pill btn-pill-primary" type="button" hidden>+ Edit Executive Overview</button>
+          </div>
+        </div>
+
+        <!-- ADMIN ONLY: EXECUTIVE OVERVIEW INPUT FORM -->
+        <article id="execAdminFormCard" class="surface-card" style="margin-bottom:18px;border:1px solid #fde68a;background:linear-gradient(135deg,#fffbeb,#fef3c7);" hidden>
+          <div class="card-header">
+            <div>
+              <span class="pill-tag">ADMIN INPUT ONLY</span>
+              <h4 style="margin:6px 0 2px;">Executive Overview Monthly Data Input</h4>
+              <p class="card-subtitle">All users see these official KPIs &amp; charts. Type BDT or USD &amp; Rate &mdash; charts format automatically.</p>
+            </div>
+            <div class="action-row">
+              <button id="btnExecAutofill" class="btn-pill btn-pill-outline" type="button">Pull Totals From Registry</button>
+              <button id="btnExecNewMonth" class="btn-pill btn-pill-outline" type="button">New Month</button>
+            </div>
+          </div>
+          <form id="execOverviewForm">
+            <input type="hidden" id="execEditId" />
+            <div class="form-grid">
+              <div class="field">
+                <label for="execMonthKey">Select Month (YYYY-MM) *</label>
+                <input id="execMonthKey" type="month" required />
+              </div>
+              <div class="field">
+                <label for="execMonthName">Name of Month *</label>
+                <input id="execMonthName" type="text" required placeholder="e.g. December 2026" />
+              </div>
+              <div class="field">
+                <label for="execRate">Rate (1 USD to BDT) *</label>
+                <input id="execRate" type="number" min="1" step="0.01" required value="137" placeholder="137" />
+              </div>
+              <div class="field">
+                <label for="execInvBdt">Total Investment BDT (&#2547;) *</label>
+                <input id="execInvBdt" type="number" min="0" step="0.01" required placeholder="e.g. 13700000" />
+              </div>
+              <div class="field">
+                <label for="execInvUsd">Total Investment USD ($) * <small id="execInvUsdHint" style="color:#0284c7;"></small></label>
+                <input id="execInvUsd" type="number" min="0" step="0.01" required placeholder="Auto @ Rate USD to BDT" />
+              </div>
+              <div class="field">
+                <label for="execProfitBdt">+ Actual Profit in BDT (&#2547;) * <small id="execProfitUsdHint" style="color:#059669;"></small></label>
+                <input id="execProfitBdt" type="number" step="0.01" required placeholder="e.g. 850000" />
+              </div>
+              <div class="field">
+                <label for="execRiskFundBdt">+ Total Risk Fund Saved (BDT &#2547;) * <small id="execRiskUsdHint" style="color:#d97706;"></small></label>
+                <input id="execRiskFundBdt" type="number" min="0" step="0.01" required placeholder="e.g. 250000" />
+              </div>
+              <div class="field">
+                <label for="execNotes">Executive Notes (Optional)</label>
+                <input id="execNotes" type="text" placeholder="Optional closing remark for investors..." />
+              </div>
+            </div>
+            <div class="action-row" style="margin-top:14px;">
+              <button id="btnExecSave" class="btn-pill btn-pill-primary" type="submit">Save Executive Overview</button>
+            </div>
+          </form>
+          <div id="execAdminHistoryWrap" style="margin-top:16px;"></div>
+        </article>
+
         <div class="kpi-grid" id="kpiGrid"></div>
 
         <div class="charts-grid">
           <article class="surface-card chart-card">
             <div class="card-header">
               <div>
-                <h4 data-i18n="chartValTitle">Portfolio Value Trajectory</h4>
-                <p class="card-subtitle" data-i18n="chartValSub">Acquisition basis vs. depreciated carrying value</p>
+                <h4 data-i18n="chartValTitle">Investment, Profit &amp; Risk Fund Trajectory</h4>
+                <p class="card-subtitle" data-i18n="chartValSub">Monthly trend from Admin Executive Overview</p>
               </div>
               <div class="segmented-control" role="group" aria-label="Chart range">
                 <button class="seg-btn active" data-range="6m" type="button">6M</button>
                 <button class="seg-btn" data-range="1y" type="button">1Y</button>
-                <button class="seg-btn" data-range="5y" type="button">5Y</button>
+                <button class="seg-btn" data-range="5y" type="button">ALL</button>
               </div>
             </div>
             <div id="valuationChartWrap" class="chart-canvas-wrap"></div>
@@ -396,10 +469,10 @@
           <article class="surface-card chart-card">
             <div class="card-header">
               <div>
-                <h4 data-i18n="chartDonutTitle">Category Allocation</h4>
-                <p class="card-subtitle" data-i18n="chartDonutSub">Capital share across trading operations</p>
+                <h4 data-i18n="chartDonutTitle">Capital, Profit &amp; Risk Fund Mix</h4>
+                <p class="card-subtitle" data-i18n="chartDonutSub">Executive overview ratio for selected month</p>
               </div>
-              <span class="pill-tag">Live Mix</span>
+              <span class="pill-tag">Executive Mix</span>
             </div>
             <div id="categoryDonutWrap" class="donut-layout"></div>
           </article>
@@ -409,10 +482,10 @@
           <article class="surface-card">
             <div class="card-header">
               <div>
-                <h4 data-i18n="recentTitle">Recently Registered Assets</h4>
-                <p class="card-subtitle" data-i18n="recentSub">Latest asset movements in GOLD AND RUPA TRADING</p>
+                <h4 data-i18n="recentTitle">Monthly Executive Ledger</h4>
+                <p class="card-subtitle" data-i18n="recentSub">Admin-published monthly figures visible to all users</p>
               </div>
-              <button class="link-btn" data-jump="inventory" type="button">View All &rarr;</button>
+              <span class="pill-tag">Verified</span>
             </div>
             <div id="recentAssetsList" class="compact-list"></div>
           </article>
@@ -420,10 +493,10 @@
           <article class="surface-card">
             <div class="card-header">
               <div>
-                <h4 data-i18n="maintQueueTitle">Priority Service Queue</h4>
-                <p class="card-subtitle" data-i18n="maintQueueSub">Calibration, vault checks &amp; fleet maintenance</p>
+                <h4 data-i18n="maintQueueTitle">My Linked Investor &amp; Asset Summary</h4>
+                <p class="card-subtitle" data-i18n="maintQueueSub">Isolated strictly to your Mobile No (PK) &amp; account</p>
               </div>
-              <button class="link-btn" data-jump="maintenance" type="button">Open Log &rarr;</button>
+              <button class="link-btn" data-jump="reports" type="button">My Reports &rarr;</button>
             </div>
             <div id="priorityMaintList" class="compact-list"></div>
           </article>
@@ -573,6 +646,10 @@
                 <div class="field">
                   <label for="newUserPassword">Password (min 6 chars) *</label>
                   <input id="newUserPassword" type="password" required minlength="6" placeholder="••••••" />
+                </div>
+                <div class="field field-full">
+                  <label for="newUserMobileNo">Linked Investor Mobile No (Primary Key — Isolates User Data)</label>
+                  <input id="newUserMobileNo" type="tel" minlength="6" maxlength="24" list="knownMobileList" placeholder="e.g. 01711000001 (User sees only records with this Mobile No or Owner UID)" />
                 </div>
               </div>
               <div class="modal-actions" style="justify-content:flex-start;">
@@ -823,6 +900,12 @@
                 <label for="invEmail">Email Address (Optional)</label>
                 <input id="invEmail" type="email" placeholder="investor@example.com (Optional)" />
               </div>
+              <div class="field field-full" id="invOwnerWrap" hidden>
+                <label for="invOwnerUid">Link to Investor User Account (Optional — Admin Only)</label>
+                <select id="invOwnerUid">
+                  <option value="">Auto-match by Mobile No (Primary Key)</option>
+                </select>
+              </div>
             </div>
             <div class="action-row" style="margin-top:18px;">
               <button id="btnInvestorSubmit" class="btn-pill btn-pill-primary" type="submit">Submit Investor Entry</button>
@@ -893,6 +976,12 @@
               <option value="Academic Courses Development and Selling">Academic Courses Development and Selling</option>
               <option value="Land Selling and Flat Share Selling">Land Selling and Flat Share Selling</option>
               <option value="Agri">Agri</option>
+            </select>
+          </div>
+          <div class="field field-full" id="assetOwnerWrap" hidden>
+            <label for="assetOwnerUid">Link to Investor User Account (Optional — Admin Only)</label>
+            <select id="assetOwnerUid">
+              <option value="">Auto-match by Mobile No (Primary Key)</option>
             </select>
           </div>
           <div class="field field-full">
@@ -1057,6 +1146,12 @@
               <option value="Cheque">Cheque</option>
             </select>
           </div>
+          <div class="field field-full" id="repOwnerWrap" hidden>
+            <label for="repOwnerUid">Link to Investor User Account (Optional — Admin Only)</label>
+            <select id="repOwnerUid">
+              <option value="">Auto-match by Mobile No (Primary Key)</option>
+            </select>
+          </div>
           <div class="field field-full">
             <label for="repReference">Reference / Notes</label>
             <input id="repReference" type="text" placeholder="Transaction ID, voucher #, or remarks..." />
@@ -1125,6 +1220,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="app.js?v=4.4"></script>
+  <script type="module" src="app.js?v=5.0"></script>
 </body>
 </html>

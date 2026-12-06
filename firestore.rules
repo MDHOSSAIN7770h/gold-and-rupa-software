@@ -19,6 +19,7 @@ rules_version = '2';
 //   - displayName: string (required, <= 120 chars)
 //   - role: string (required, enum: ['admin', 'staff'])
 //   - status: string (required, enum: ['active', 'disabled'])
+//   - mobileNo: string (optional, <= 24 chars, admin-managed link to investor/owner records)
 //   - lastLoginAt: timestamp | string (optional, <= 64 chars if string)
 //   - assetsCreated: int (optional, >= 0)
 //   - assetsUpdated: int (optional, >= 0)
@@ -46,6 +47,7 @@ rules_version = '2';
 //   - email: string (optional, empty string or valid email format, <= 254 chars)
 //   - notes: string (optional, <= 2000 chars)
 //   - createdAt / updatedAt: timestamp | string (optional)
+//   - ownerUid: string (optional, immutable for non-admins, <= 128 chars)
 //   - createdBy / createdByUid / updatedBy / updatedByUid: string (optional, <= 128 chars)
 //   - createdByName / updatedByName: string (optional, <= 120 chars)
 //
@@ -60,6 +62,7 @@ rules_version = '2';
 //   - cost: number (optional, >= 0 and <= 1000000000)
 //   - notes: string (optional, <= 2000 chars)
 //   - createdAt / updatedAt: timestamp | string (optional)
+//   - ownerUid: string (optional, immutable for non-admins, <= 128 chars)
 //   - createdBy / createdByUid / updatedBy / updatedByUid: string (optional, <= 128 chars)
 //   - createdByName / updatedByName: string (optional, <= 120 chars)
 //
@@ -98,6 +101,25 @@ rules_version = '2';
 //   - revenue: number (optional, 0..1000000000)
 //   - expense: number (optional, 0..1000000000)
 //   - sharePercent: number (optional, 0..100)
+//   - createdAt / updatedAt: timestamp | string (optional, <= 64 chars if string)
+//   - ownerUid: string (optional, immutable for non-admins, <= 128 chars)
+//   - createdByUid / updatedByUid: string (optional, <= 128 chars)
+//   - createdByName / updatedByName: string (optional, <= 120 chars)
+//
+// Collection: executiveOverview
+// Document ID: {monthId}
+// Fields:
+//   - id: string (required, immutable, 1..64 chars)
+//   - monthKey: string (required, 4..20 chars)
+//   - monthName: string (required, 1..60 chars)
+//   - totalInvestmentBdt: number (required, 0..100000000000)
+//   - totalInvestmentUsd: number (required, 0..1000000000)
+//   - rateUsdToBdt: number (required, > 0 and <= 10000)
+//   - actualProfitBdt: number (required, -100000000000..100000000000)
+//   - actualProfitUsd: number (optional, -1000000000..1000000000)
+//   - totalRiskFundBdt: number (required, 0..100000000000)
+//   - totalRiskFundUsd: number (optional, 0..1000000000)
+//   - notes: string (optional, <= 500 chars)
 //   - createdAt / updatedAt: timestamp | string (optional, <= 64 chars if string)
 //   - createdByUid / updatedByUid: string (optional, <= 128 chars)
 //   - createdByName / updatedByName: string (optional, <= 120 chars)
@@ -138,6 +160,21 @@ service cloud.firestore {
       return isSignedIn() &&
              request.auth.token.email == 'mrahaman27@gmail.com' &&
              !exists(/databases/$(database)/documents/config/initialized);
+    }
+
+    function callerMobile() {
+      return ('mobileNo' in userDoc(request.auth.uid).data &&
+              userDoc(request.auth.uid).data.mobileNo is string)
+        ? userDoc(request.auth.uid).data.mobileNo
+        : '';
+    }
+
+    function isDocOwner(data) {
+      return isActiveUser() && (
+        ('ownerUid' in data && data.ownerUid == request.auth.uid) ||
+        ('createdByUid' in data && data.createdByUid == request.auth.uid) ||
+        (callerMobile() != '' && 'mobileNo' in data && data.mobileNo == callerMobile())
+      );
     }
 
     // ===============================================================
@@ -187,7 +224,7 @@ service cloud.firestore {
     }
 
     function isValidUser(data, userId) {
-      return data.keys().size() <= 20 &&
+      return data.keys().size() <= 22 &&
              hasRequiredFields(data, ['uid', 'email', 'displayName', 'role', 'status']) &&
              isValidBoundedString(data.uid, 1, 128) &&
              data.uid == userId &&
@@ -195,6 +232,7 @@ service cloud.firestore {
              isValidBoundedString(data.displayName, 0, 120) &&
              data.role in ['admin', 'staff'] &&
              data.status in ['active', 'disabled'] &&
+             isOptionalBoundedString(data, 'mobileNo', 24) &&
              isOptionalTimestampOrString(data, 'lastLoginAt') &&
              isOptionalTimestampOrString(data, 'createdAt') &&
              isOptionalTimestampOrString(data, 'updatedAt') &&
@@ -206,7 +244,7 @@ service cloud.firestore {
     }
 
     function isValidAsset(data) {
-      return data.keys().size() <= 28 &&
+      return data.keys().size() <= 30 &&
              hasRequiredFields(data, ['id', 'tag', 'name', 'category', 'status', 'cost']) &&
              isValidBoundedString(data.id, 1, 128) &&
              isValidBoundedString(data.tag, 1, 64) &&
@@ -226,6 +264,7 @@ service cloud.firestore {
              isOptionalBoundedString(data, 'notes', 2000) &&
              isOptionalTimestampOrString(data, 'createdAt') &&
              isOptionalTimestampOrString(data, 'updatedAt') &&
+             isOptionalBoundedString(data, 'ownerUid', 128) &&
              isOptionalBoundedString(data, 'createdBy', 128) &&
              isOptionalBoundedString(data, 'createdByUid', 128) &&
              isOptionalBoundedString(data, 'createdByName', 120) &&
@@ -235,7 +274,7 @@ service cloud.firestore {
     }
 
     function isValidMaintenanceTicket(data) {
-      return data.keys().size() <= 20 &&
+      return data.keys().size() <= 22 &&
              hasRequiredFields(data, ['id', 'assetId', 'type', 'status', 'date']) &&
              isValidBoundedString(data.id, 1, 128) &&
              isValidBoundedString(data.assetId, 1, 128) &&
@@ -246,6 +285,7 @@ service cloud.firestore {
              isOptionalBoundedString(data, 'notes', 2000) &&
              isOptionalTimestampOrString(data, 'createdAt') &&
              isOptionalTimestampOrString(data, 'updatedAt') &&
+             isOptionalBoundedString(data, 'ownerUid', 128) &&
              isOptionalBoundedString(data, 'createdBy', 128) &&
              isOptionalBoundedString(data, 'createdByUid', 128) &&
              isOptionalBoundedString(data, 'createdByName', 120) &&
@@ -277,13 +317,13 @@ service cloud.firestore {
     }
 
     function isValidReportEntry(data) {
-      return data.keys().size() <= 28 &&
+      return data.keys().size() <= 30 &&
              data.keys().hasOnly([
                'id', 'mobileNo', 'reportType', 'investorName', 'amount',
                'amountBdt', 'amountUsd', 'date', 'status', 'email',
                'month', 'sector', 'paymentMethod', 'reference', 'notes',
                'revenue', 'expense', 'sharePercent',
-               'createdAt', 'updatedAt',
+               'createdAt', 'updatedAt', 'ownerUid',
                'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName'
              ]) &&
              hasRequiredFields(data, ['id', 'mobileNo', 'reportType', 'investorName', 'amount', 'date', 'status']) &&
@@ -304,6 +344,7 @@ service cloud.firestore {
              isOptionalBoundedString(data, 'paymentMethod', 60) &&
              isOptionalBoundedString(data, 'reference', 120) &&
              isOptionalBoundedString(data, 'notes', 1000) &&
+             isOptionalBoundedString(data, 'ownerUid', 128) &&
              isOptionalBoundedString(data, 'createdByUid', 128) &&
              isOptionalBoundedString(data, 'createdByName', 120) &&
              isOptionalBoundedString(data, 'updatedByUid', 128) &&
@@ -313,6 +354,50 @@ service cloud.firestore {
              (!('revenue' in data) || (data.revenue is number && data.revenue >= 0 && data.revenue <= 1000000000)) &&
              (!('expense' in data) || (data.expense is number && data.expense >= 0 && data.expense <= 1000000000)) &&
              (!('sharePercent' in data) || (data.sharePercent is number && data.sharePercent >= 0 && data.sharePercent <= 100));
+    }
+
+    function isValidExecutiveOverview(data) {
+      return data.keys().size() <= 20 &&
+             data.keys().hasOnly([
+               'id', 'monthKey', 'monthName',
+               'totalInvestmentBdt', 'totalInvestmentUsd', 'rateUsdToBdt',
+               'actualProfitBdt', 'actualProfitUsd',
+               'totalRiskFundBdt', 'totalRiskFundUsd',
+               'notes', 'createdAt', 'updatedAt',
+               'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName'
+             ]) &&
+             hasRequiredFields(data, [
+               'id', 'monthKey', 'monthName',
+               'totalInvestmentBdt', 'totalInvestmentUsd', 'rateUsdToBdt',
+               'actualProfitBdt', 'totalRiskFundBdt'
+             ]) &&
+             isValidBoundedString(data.id, 1, 64) &&
+             isValidBoundedString(data.monthKey, 4, 20) &&
+             isValidBoundedString(data.monthName, 1, 60) &&
+             data.totalInvestmentBdt is number &&
+             data.totalInvestmentBdt >= 0 &&
+             data.totalInvestmentBdt <= 100000000000 &&
+             data.totalInvestmentUsd is number &&
+             data.totalInvestmentUsd >= 0 &&
+             data.totalInvestmentUsd <= 1000000000 &&
+             data.rateUsdToBdt is number &&
+             data.rateUsdToBdt > 0 &&
+             data.rateUsdToBdt <= 10000 &&
+             data.actualProfitBdt is number &&
+             data.actualProfitBdt >= -100000000000 &&
+             data.actualProfitBdt <= 100000000000 &&
+             (!('actualProfitUsd' in data) || (data.actualProfitUsd is number && data.actualProfitUsd >= -1000000000 && data.actualProfitUsd <= 1000000000)) &&
+             data.totalRiskFundBdt is number &&
+             data.totalRiskFundBdt >= 0 &&
+             data.totalRiskFundBdt <= 100000000000 &&
+             (!('totalRiskFundUsd' in data) || (data.totalRiskFundUsd is number && data.totalRiskFundUsd >= 0 && data.totalRiskFundUsd <= 1000000000)) &&
+             isOptionalBoundedString(data, 'notes', 500) &&
+             isOptionalBoundedString(data, 'createdByUid', 128) &&
+             isOptionalBoundedString(data, 'createdByName', 120) &&
+             isOptionalBoundedString(data, 'updatedByUid', 128) &&
+             isOptionalBoundedString(data, 'updatedByName', 120) &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'updatedAt');
     }
 
     // ===============================================================
@@ -353,23 +438,54 @@ service cloud.firestore {
       allow delete: if isAdmin() && userId != request.auth.uid;
     }
 
-    // Trading assets registry (active staff/admins read/create/update; admin-only delete)
+    // Trading assets registry (admin full access; active user read/write own records; admin-only delete)
     match /assets/{assetId} {
-      allow read: if isActiveUser();
-      allow create: if isActiveUser() && isValidAsset(request.resource.data);
-      allow update: if isActiveUser() &&
-                       isValidAsset(request.resource.data) &&
-                       request.resource.data.id == resource.data.id;
+      allow read: if isAdmin() || isDocOwner(resource.data);
+      allow create: if (isAdmin() && isValidAsset(request.resource.data)) ||
+                       (isActiveUser() &&
+                        isValidAsset(request.resource.data) &&
+                        request.resource.data.get('createdByUid', '') == request.auth.uid &&
+                        (!('ownerUid' in request.resource.data) ||
+                         request.resource.data.ownerUid == request.auth.uid ||
+                         request.resource.data.ownerUid == '') &&
+                        (callerMobile() == '' ||
+                         request.resource.data.get('mobileNo', '') == callerMobile()));
+      allow update: if (isAdmin() &&
+                        isValidAsset(request.resource.data) &&
+                        request.resource.data.id == resource.data.id) ||
+                       (isDocOwner(resource.data) &&
+                        isValidAsset(request.resource.data) &&
+                        request.resource.data.id == resource.data.id &&
+                        request.resource.data.get('createdByUid', '') == resource.data.get('createdByUid', '') &&
+                        request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', '') &&
+                        (callerMobile() == '' ||
+                         request.resource.data.get('mobileNo', '') == callerMobile()));
       allow delete: if isAdmin();
     }
 
-    // Maintenance & service work orders (active staff/admins read/create/update; admin-only delete)
+    // Maintenance & service work orders (admin full access; active user read/write own tickets; admin-only delete)
     match /maintenance/{ticketId} {
-      allow read: if isActiveUser();
-      allow create: if isActiveUser() && isValidMaintenanceTicket(request.resource.data);
-      allow update: if isActiveUser() &&
-                       isValidMaintenanceTicket(request.resource.data) &&
-                       request.resource.data.id == resource.data.id;
+      allow read: if isAdmin() ||
+                     (isActiveUser() &&
+                      (('ownerUid' in resource.data && resource.data.ownerUid == request.auth.uid) ||
+                       ('createdByUid' in resource.data && resource.data.createdByUid == request.auth.uid)));
+      allow create: if (isAdmin() && isValidMaintenanceTicket(request.resource.data)) ||
+                       (isActiveUser() &&
+                        isValidMaintenanceTicket(request.resource.data) &&
+                        request.resource.data.get('createdByUid', '') == request.auth.uid &&
+                        (!('ownerUid' in request.resource.data) ||
+                         request.resource.data.ownerUid == request.auth.uid ||
+                         request.resource.data.ownerUid == ''));
+      allow update: if (isAdmin() &&
+                        isValidMaintenanceTicket(request.resource.data) &&
+                        request.resource.data.id == resource.data.id) ||
+                       (isActiveUser() &&
+                        (resource.data.get('ownerUid', '') == request.auth.uid ||
+                         resource.data.get('createdByUid', '') == request.auth.uid) &&
+                        isValidMaintenanceTicket(request.resource.data) &&
+                        request.resource.data.id == resource.data.id &&
+                        request.resource.data.get('createdByUid', '') == resource.data.get('createdByUid', '') &&
+                        request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', ''));
       allow delete: if isAdmin();
     }
 
@@ -381,12 +497,37 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Investor & PnL report entries keyed by mobileNo (active staff/admins read/create/update; admin-only delete)
+    // Investor & PnL report entries keyed by mobileNo (admin full access; active user read/write own records; admin-only delete)
     match /reportEntries/{entryId} {
+      allow read: if isAdmin() || isDocOwner(resource.data);
+      allow create: if (isAdmin() && isValidReportEntry(request.resource.data)) ||
+                       (isActiveUser() &&
+                        isValidReportEntry(request.resource.data) &&
+                        request.resource.data.get('createdByUid', '') == request.auth.uid &&
+                        (!('ownerUid' in request.resource.data) ||
+                         request.resource.data.ownerUid == request.auth.uid ||
+                         request.resource.data.ownerUid == '') &&
+                        (callerMobile() == '' ||
+                         request.resource.data.mobileNo == callerMobile()));
+      allow update: if (isAdmin() &&
+                        isValidReportEntry(request.resource.data) &&
+                        request.resource.data.id == resource.data.id) ||
+                       (isDocOwner(resource.data) &&
+                        isValidReportEntry(request.resource.data) &&
+                        request.resource.data.id == resource.data.id &&
+                        request.resource.data.get('createdByUid', '') == resource.data.get('createdByUid', '') &&
+                        request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', '') &&
+                        (callerMobile() == '' ||
+                         request.resource.data.mobileNo == callerMobile()));
+      allow delete: if isAdmin();
+    }
+
+    // Executive monthly overview metrics (admin-managed, read-only for all active users)
+    match /executiveOverview/{monthId} {
       allow read: if isActiveUser();
-      allow create: if isActiveUser() && isValidReportEntry(request.resource.data);
-      allow update: if isActiveUser() &&
-                       isValidReportEntry(request.resource.data) &&
+      allow create: if isAdmin() && isValidExecutiveOverview(request.resource.data);
+      allow update: if isAdmin() &&
+                       isValidExecutiveOverview(request.resource.data) &&
                        request.resource.data.id == resource.data.id;
       allow delete: if isAdmin();
     }
