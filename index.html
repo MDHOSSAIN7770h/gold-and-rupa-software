@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#7dd3fc" />
   <title>GOLD AND RUPA TRADING — Cloud Asset Management</title>
-  <link rel="stylesheet" href="styles.css?v=5.6" />
+  <link rel="stylesheet" href="styles.css?v=5.7" />
 </head>
 <body>
   <!-- SESSION RESTORE LOADER (PREVENTS LOGIN FLASH ON PAGE REFRESH) -->
@@ -47,40 +47,21 @@
 
       <div class="auth-mode-tabs" role="tablist">
         <button id="tabLoginMode" class="seg-btn active" type="button" data-i18n="tabSignIn">INVESTOR LOGIN</button>
-        <button id="tabBootstrapMode" class="seg-btn" type="button" data-i18n="tabFirstAdmin">First-Time Admin Setup</button>
       </div>
 
       <form id="loginForm" class="auth-form">
-        <div class="field">
-          <label for="loginEmail" data-i18n="lblEmail">Email Address</label>
-          <input id="loginEmail" type="email" required autocomplete="email" placeholder="user@example.com" />
-        </div>
-        <div class="field">
-          <label for="loginPassword" data-i18n="lblPassword">Password</label>
-          <input id="loginPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="••••••" />
+        <div class="auth-fields-grid">
+          <div class="field">
+            <label for="loginEmail" data-i18n="lblEmail">Email Address</label>
+            <input id="loginEmail" type="email" required autocomplete="email" placeholder="user@example.com" />
+          </div>
+          <div class="field">
+            <label for="loginPassword" data-i18n="lblPassword">Password</label>
+            <input id="loginPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="••••••" />
+          </div>
         </div>
         <p id="loginError" class="auth-error" hidden></p>
         <button id="btnLoginSubmit" class="btn-pill btn-pill-primary auth-submit" type="submit" data-i18n="btnSignIn">Sign In to Cloud Vault</button>
-      </form>
-
-      <form id="bootstrapForm" class="auth-form" hidden>
-        <div class="auth-info-banner" data-i18n="bootstrapHint">
-          Primary Admin one-time setup for <strong>mrahaman27@gmail.com</strong>. Enter your name and choose a password (min 6 characters).
-        </div>
-        <div class="field">
-          <label for="bootName" data-i18n="lblFullName">Admin Name</label>
-          <input id="bootName" type="text" required value="M. Rahaman (Admin)" />
-        </div>
-        <div class="field">
-          <label for="bootEmail" data-i18n="lblEmail">Admin Email</label>
-          <input id="bootEmail" type="email" required value="mrahaman27@gmail.com" readonly />
-        </div>
-        <div class="field">
-          <label for="bootPassword" data-i18n="lblChoosePass">Choose Password (min 6 chars)</label>
-          <input id="bootPassword" type="password" required minlength="6" placeholder="Create strong password" />
-        </div>
-        <p id="bootError" class="auth-error" hidden></p>
-        <button id="btnBootSubmit" class="btn-pill btn-pill-primary auth-submit" type="submit" data-i18n="btnActivateAdmin">Activate Primary Admin</button>
       </form>
 
       <div class="auth-footer-bar">
@@ -1546,6 +1527,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="app.js?v=5.6"></script>
+  <script type="module" src="app.js?v=5.7"></script>
 </body>
 </html>

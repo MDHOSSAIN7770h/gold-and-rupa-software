@@ -775,22 +775,23 @@ onAuthStateChanged(auth, async user => {
   });
 });
 
-// LOGIN & FIRST-TIME ADMIN BOOTSTRAP HANDLERS
-document.getElementById("tabLoginMode").addEventListener("click", () => {
-  document.getElementById("tabLoginMode").classList.add("active");
-  document.getElementById("tabBootstrapMode").classList.remove("active");
-  document.getElementById("loginForm").hidden = false;
-  document.getElementById("bootstrapForm").hidden = true;
+// LOGIN HANDLERS
+document.getElementById("tabLoginMode")?.addEventListener("click", () => {
+  document.getElementById("tabLoginMode")?.classList.add("active");
+  const loginForm = document.getElementById("loginForm");
+  if (loginForm) loginForm.hidden = false;
 });
 
-document.getElementById("tabBootstrapMode").addEventListener("click", () => {
-  document.getElementById("tabBootstrapMode").classList.add("active");
-  document.getElementById("tabLoginMode").classList.remove("active");
-  document.getElementById("bootstrapForm").hidden = false;
-  document.getElementById("loginForm").hidden = true;
+document.getElementById("tabBootstrapMode")?.addEventListener("click", () => {
+  document.getElementById("tabBootstrapMode")?.classList.add("active");
+  document.getElementById("tabLoginMode")?.classList.remove("active");
+  const bootForm = document.getElementById("bootstrapForm");
+  const loginForm = document.getElementById("loginForm");
+  if (bootForm) bootForm.hidden = false;
+  if (loginForm) loginForm.hidden = true;
 });
 
-document.getElementById("loginForm").addEventListener("submit", async e => {
+document.getElementById("loginForm")?.addEventListener("submit", async e => {
   e.preventDefault();
   document.getElementById("loginError").hidden = true;
   const email = document.getElementById("loginEmail").value.trim();
@@ -809,7 +810,7 @@ document.getElementById("loginForm").addEventListener("submit", async e => {
   }
 });
 
-document.getElementById("bootstrapForm").addEventListener("submit", async e => {
+document.getElementById("bootstrapForm")?.addEventListener("submit", async e => {
   e.preventDefault();
   document.getElementById("bootError").hidden = true;
   const name = document.getElementById("bootName").value.trim() || "Primary Admin";
