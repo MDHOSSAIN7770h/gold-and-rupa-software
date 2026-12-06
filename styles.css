@@ -1095,4 +1095,133 @@ body.dark-theme .topbar-quran-ref {
   color: #cbd5e1;
 }
 
+/* REPORT TABS & USER DASHBOARD ANALYTICS GRIDS */
+.report-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.report-tab-btn {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--offwhite-base);
+  color: var(--ink-700);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+.report-tab-btn:hover {
+  background: var(--sky-100);
+  color: var(--sky-700);
+}
+.report-tab-btn.active {
+  background: linear-gradient(135deg, var(--sky-600), var(--sky-500));
+  color: #ffffff;
+  border-color: transparent;
+}
+.analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.donut-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  justify-content: center;
+}
+.chart-wrap {
+  position: relative;
+}
+
+/* MOBILE & TABLET RESPONSIVE REFINEMENTS */
+@media (max-width: 1120px) {
+  .analytics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 880px) {
+  .offwhite-body {
+    padding: 14px;
+  }
+  .topbar {
+    padding: 14px;
+    gap: 10px;
+  }
+  .topbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
+  .valuation-controls .inline-group {
+    max-width: 100%;
+  }
+  .sectors-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .topbar-quran-banner {
+    padding: 8px 12px;
+    gap: 4px;
+  }
+  .topbar-quran-meaning {
+    font-size: 12.5px;
+  }
+  .topbar-quran-ref {
+    font-size: 11px;
+  }
+  .topbar-actions {
+    width: 100%;
+  }
+  .topbar-icon-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .card-header {
+    flex-wrap: wrap;
+  }
+  .community-join-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .community-join-actions,
+  .community-join-actions .btn-join-telegram,
+  .community-join-actions .btn-join-whatsapp {
+    width: 100%;
+  }
+  .report-tabs .report-tab-btn {
+    flex: 1 1 calc(50% - 4px);
+    text-align: center;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .valuation-controls .filter-group {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .valuation-controls .filter-group input {
+    width: 100% !important;
+  }
+  .sectors-grid {
+    grid-template-columns: 1fr;
+  }
+  .modal-card {
+    padding: 16px;
+  }
+}
+
 
