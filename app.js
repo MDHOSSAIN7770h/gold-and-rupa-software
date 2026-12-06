@@ -47,6 +47,8 @@ const VIEW_KEY = "gold_and_rupa_view_v1";
 const REPORT_TYPE_KEY = "gold_and_rupa_report_type_v1";
 const PROFILE_CACHE_KEY = "gold_and_rupa_profile_cache_v1";
 const LOGIN_SESSION_KEY = "grt_login_logged_uid";
+const THEME_KEY = "grt_theme_mode_v1";
+const NOTIF_SEEN_KEY = "grt_notif_seen_v1";
 const ADMIN_LOCK_SALT = "GRT-LOCK-2026:";
 const ADMIN_LOCK_HASH = "3eb6de552409805ce46ea1c1ecacacad4aca1fdc33cab6b4fd9c79ba0c18de43";
 
@@ -75,6 +77,7 @@ const I18N = {
     grpDivisions: "TRADING DIVISIONS",
     grpSystem: "SYSTEM",
     navOverview: "Executive Overview",
+    navUserDashboard: "USER DASHBOARD",
     navRegistry: "Asset Registry",
     navMaint: "Maintenance & Care",
     navValuation: "Valuation & Analytics",
@@ -82,6 +85,9 @@ const I18N = {
     navReports: "REPORTS",
     navInvestorEntry: "Investor Entry",
     navLocalBusiness: "LOCAL BUSINESS",
+    btnNotifications: "Alerts",
+    userDashEyebrow: "PERSONAL INVESTOR PORTAL",
+    btnOpenFullReports: "Open Full Reports",
     actTicket: "Log Service Ticket",
     actCsv: "Export CSV Report",
     actBackup: "Cloud Backup JSON",
@@ -126,6 +132,7 @@ const I18N = {
     grpDivisions: "ট্রেডিং ডিভিশন",
     grpSystem: "সিস্টেম",
     navOverview: "প্রধান ড্যাশবোর্ড",
+    navUserDashboard: "ইউজার ড্যাশবোর্ড",
     navRegistry: "সম্পদ তালিকা",
     navMaint: "মেইনটেন্যান্স ও সার্ভিস",
     navValuation: "মূল্যায়ন ও অবচয়",
@@ -133,6 +140,9 @@ const I18N = {
     navReports: "রিপোর্টস",
     navInvestorEntry: "ইনভেস্টর এন্ট্রি",
     navLocalBusiness: "লোকাল বিজনেস",
+    btnNotifications: "নোটিফিকেশন",
+    userDashEyebrow: "ব্যক্তিগত ইনভেস্টর পোর্টাল",
+    btnOpenFullReports: "পূর্ণ রিপোর্ট দেখুন",
     actTicket: "সার্ভিস টিকেট খুলুন",
     actCsv: "CSV রিপোর্ট ডাউনলোড",
     actBackup: "ক্লাউড ব্যাকআপ JSON",
@@ -174,15 +184,17 @@ const SAMPLE_MAINT = [
   { id: "m3", assetId: "a2", type: "Security Audit", status: "Completed", date: "2026-11-22", cost: 320, notes: "Biometric firmware & lock relay check" }
 ];
 
-const VALID_RESTORE_VIEWS = ["dashboard", "inventory", "investor-entry", "valuation", "reports", "local-business"];
+const VALID_RESTORE_VIEWS = ["dashboard", "user-dashboard", "inventory", "investor-entry", "valuation", "reports", "local-business"];
 const VALID_REPORT_TYPES = ["investment", "pnl", "payment", "distribution", "deposit"];
 const savedView = localStorage.getItem(VIEW_KEY);
 const savedReportType = localStorage.getItem(REPORT_TYPE_KEY);
 
 let state = { assets: [], maintenance: [], users: [], activityLogs: [], reportEntries: [], executiveOverview: [] };
 let currentLang = localStorage.getItem(LANG_KEY) || "en";
+let currentTheme = localStorage.getItem(THEME_KEY) === "black" ? "black" : "offwhite";
 let currentView = VALID_RESTORE_VIEWS.includes(savedView) ? savedView : "dashboard";
 let currentReportType = VALID_REPORT_TYPES.includes(savedReportType) ? savedReportType : "investment";
+let currentUserDashReportTab = "all";
 let chartRange = "6m";
 let inventoryMode = window.innerWidth < 680 ? "cards" : "table";
 
@@ -379,8 +391,10 @@ function applyLanguage() {
     if (dict[k]) el.textContent = dict[k];
   });
   document.getElementById("langToggleLabel").textContent = currentLang === "en" ? "Language: EN / বাংলা" : "ভাষা: বাংলা / EN";
+  updateThemeToggleLabels();
   const viewTitles = {
     dashboard: dict.navOverview,
+    "user-dashboard": dict.navUserDashboard,
     inventory: dict.navRegistry,
     maintenance: dict.navMaint,
     valuation: dict.navValuation,
@@ -390,6 +404,40 @@ function applyLanguage() {
     "investor-entry": dict.navInvestorEntry
   };
   document.getElementById("pageHeading").textContent = viewTitles[currentView] || dict.navOverview;
+}
+
+function updateThemeToggleLabels() {
+  const isBlack = currentTheme === "black";
+  document.querySelectorAll(".theme-toggle-btn").forEach(btn => btn.setAttribute("aria-pressed", String(isBlack)));
+  const sideLbl = document.getElementById("themeToggleLabel");
+  if (sideLbl) {
+    sideLbl.textContent = currentLang === "bn"
+      ? (isBlack ? "ব্যাকগ্রাউন্ড: ব্ল্যাক" : "ব্যাকগ্রাউন্ড: অফ-হোয়াইট")
+      : (isBlack ? "Mode: Black" : "Mode: Off-White");
+  }
+  const topLbl = document.getElementById("themeToggleTopLabel");
+  if (topLbl) {
+    topLbl.textContent = currentLang === "bn"
+      ? (isBlack ? "অফ-হোয়াইট" : "ব্ল্যাক মোড")
+      : (isBlack ? "Off-White Mode" : "Black Mode");
+  }
+}
+
+function applyThemeMode(mode = currentTheme) {
+  currentTheme = mode === "black" ? "black" : "offwhite";
+  document.body.classList.toggle("dark-theme", currentTheme === "black");
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", currentTheme === "black" ? "#070709" : "#7dd3fc");
+  updateThemeToggleLabels();
+}
+
+function toggleThemeMode() {
+  const next = currentTheme === "black" ? "offwhite" : "black";
+  localStorage.setItem(THEME_KEY, next);
+  applyThemeMode(next);
+  toast(currentLang === "bn"
+    ? (next === "black" ? "ব্ল্যাক ব্যাকগ্রাউন্ড মোড চালু হয়েছে" : "অফ-হোয়াইট ব্যাকগ্রাউন্ড মোড চালু হয়েছে")
+    : (next === "black" ? "Switched to Black Background Mode" : "Switched to Off-White Background Mode"));
 }
 
 function switchView(view) {
@@ -861,11 +909,13 @@ function renderAll() {
   const maintBadge = document.getElementById("navCountMaint");
   if (maintBadge) maintBadge.textContent = state.maintenance.filter(m => m.status !== "Completed").length;
   renderDashboard();
+  renderUserDashboard();
   renderInventory();
   renderMaintenance();
   renderValuation();
   renderReports();
   renderInvestorEntries();
+  renderNotificationsBadge();
   if (currentProfile?.role === "admin") renderAdminPanel();
 }
 
@@ -967,6 +1017,125 @@ function renderExecAdminHistory() {
     </tr>`).join("")}</tbody></table></div>`;
 }
 
+function renderExecKpiCardsHtml(activeRec, execList) {
+  const rate = Math.max(0.01, Number(activeRec?.rateUsdToBdt || BDT_TO_USD_RATE));
+  const invBdt = Number(activeRec?.totalInvestmentBdt || 0);
+  const invUsd = Number(activeRec?.totalInvestmentUsd || 0);
+  const profitBdt = Number(activeRec?.actualProfitBdt || 0);
+  const profitUsd = profitBdt / rate;
+  const riskBdt = Number(activeRec?.totalRiskFundBdt || 0);
+  const riskUsd = riskBdt / rate;
+  const roiPct = invBdt > 0 ? ((profitBdt / invBdt) * 100).toFixed(2) : "0.00";
+  const riskPct = invBdt > 0 ? ((riskBdt / invBdt) * 100).toFixed(2) : "0.00";
+  const cumProfitBdt = execList.reduce((s, r) => s + Number(r.actualProfitBdt || 0), 0);
+  const cumRiskBdt = execList.reduce((s, r) => s + Number(r.totalRiskFundBdt || 0), 0);
+
+  return `
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Name of Month</span><span class="pill-tag">Month</span></div>
+      <div class="kpi-value" style="font-size:1.35rem;">${esc(activeRec?.monthName || "Not Set")}</div>
+      <div class="kpi-foot">${execList.length} published month(s)</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Total Investment BDT</span><span class="pill-tag">BDT</span></div>
+      <div class="kpi-value" style="color:#92400e;">${fmtBdt(invBdt)}</div>
+      <div class="kpi-foot">Rate: 1 USD = &#2547;${rate}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Total Investment USD</span><span class="pill-tag">USD</span></div>
+      <div class="kpi-value" style="color:#0284c7;">${fmtUsdPrecise(invUsd)}</div>
+      <div class="kpi-foot">Converted @ &#2547;${rate} BDT/USD</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">+ Actual Profit (BDT)</span><span class="pill-tag">${Number(roiPct) >= 0 ? "Profit" : "Loss"}</span></div>
+      <div class="kpi-value" style="color:${profitBdt >= 0 ? "#059669" : "#dc2626"};">${fmtBdt(profitBdt)}</div>
+      <div class="kpi-foot">${fmtUsdPrecise(profitUsd)} &bull; ROI: ${roiPct}%</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">+ Total Risk Fund Saved</span><span class="pill-tag">Reserve</span></div>
+      <div class="kpi-value" style="color:#d97706;">${fmtBdt(riskBdt)}</div>
+      <div class="kpi-foot">${fmtUsdPrecise(riskUsd)} &bull; ${riskPct}% reserve</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Rate USD to BDT</span><span class="pill-tag">FX</span></div>
+      <div class="kpi-value" style="color:#0369a1;">&#2547;${rate}</div>
+      <div class="kpi-foot">All-time Risk Fund: ${fmtBdt(cumRiskBdt)} | Profit: ${fmtBdt(cumProfitBdt)}</div>
+    </div>
+  `;
+}
+
+function renderExecTrajectoryChart(wrapEl, series, tooltipId) {
+  if (!wrapEl) return;
+  if (!series.length) {
+    wrapEl.innerHTML = `<p style="text-align:center;padding:36px 16px;color:#64748b;">No Executive Overview monthly entries yet. Charts will auto-format as soon as Admin saves a month.</p>`;
+    return;
+  }
+  const maxScale = Math.max(
+    1,
+    ...series.map(m => Math.max(Number(m.totalInvestmentBdt || 0), Math.abs(Number(m.actualProfitBdt || 0)), Number(m.totalRiskFundBdt || 0)))
+  );
+  const leftPad = 36, rightPad = 24, chartW = 480, plotW = chartW - leftPad - rightPad;
+  const stepX = series.length > 1 ? plotW / (series.length - 1) : 0;
+  const barW = Math.min(34, Math.max(14, Math.floor(plotW / Math.max(2, series.length * 1.8))));
+  const baseY = 152, topY = 26, usableH = baseY - topY;
+  const pts = series.map((m, i) => {
+    const x = series.length === 1 ? chartW / 2 : (leftPad + i * stepX);
+    const mInv = Number(m.totalInvestmentBdt || 0);
+    const mProf = Number(m.actualProfitBdt || 0);
+    const mRisk = Number(m.totalRiskFundBdt || 0);
+    const yInv = baseY - (mInv / maxScale) * usableH;
+    const yProf = baseY - (Math.max(0, mProf) / maxScale) * usableH;
+    const yRisk = baseY - (mRisk / maxScale) * usableH;
+    return {
+      x,
+      yInv,
+      barH: Math.max(2, baseY - yInv),
+      yProf,
+      yRisk,
+      label: (m.monthName || m.monthKey || "").slice(0, 8),
+      tip: `${m.monthName} (Rate ৳${m.rateUsdToBdt}) — Inv: ${fmtBdt(mInv)} (${fmtUsdPrecise(m.totalInvestmentUsd)}) | Profit: ${fmtBdt(mProf)} | Risk Fund: ${fmtBdt(mRisk)}`
+    };
+  });
+  const profLine = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.yProf.toFixed(1)}`).join(" ");
+  const riskLine = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.yRisk.toFixed(1)}`).join(" ");
+
+  wrapEl.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;font-weight:700;margin-bottom:6px;color:#475569;">
+      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:#38bdf8;display:inline-block;"></span>Investment (BDT)</span>
+      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:50%;background:#059669;display:inline-block;"></span>Actual Profit (BDT)</span>
+      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:2px;background:#f59e0b;display:inline-block;"></span>Risk Fund Saved (BDT)</span>
+    </div>
+    <svg viewBox="0 0 ${chartW} 195" width="100%" height="195" aria-label="Executive Overview Trajectory Chart">
+      <path d="M22 ${baseY}H458M22 ${(baseY + topY) / 2}H458M22 ${topY}H458" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+      ${pts.map(p => `<rect x="${(p.x - barW / 2).toFixed(1)}" y="${p.yInv.toFixed(1)}" width="${barW}" height="${p.barH.toFixed(1)}" rx="5" fill="#7dd3fc" fill-opacity="0.72" />`).join("")}
+      ${pts.length > 1 ? `<path d="${profLine}" fill="none" stroke="#059669" stroke-width="2.8" stroke-linecap="round"/>` : ""}
+      ${pts.length > 1 ? `<path d="${riskLine}" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="5 4" stroke-linecap="round"/>` : ""}
+      ${pts.map(p => `
+        <g class="chart-pt" data-tip="${esc(p.tip)}" style="cursor:pointer;">
+          <circle cx="${p.x.toFixed(1)}" cy="${p.yProf.toFixed(1)}" r="5" fill="#ffffff" stroke="#059669" stroke-width="2.5"/>
+          <circle cx="${p.x.toFixed(1)}" cy="${p.yRisk.toFixed(1)}" r="4.5" fill="#ffffff" stroke="#f59e0b" stroke-width="2.4"/>
+          <text x="${p.x.toFixed(1)}" y="176" text-anchor="middle" font-size="10.5" fill="#475569" font-weight="700">${esc(p.label)}</text>
+        </g>`).join("")}
+    </svg>
+    <div id="${esc(tooltipId)}" class="chart-tooltip"></div>
+  `;
+
+  wrapEl.querySelectorAll(".chart-pt").forEach(pt => {
+    pt.addEventListener("mouseenter", () => {
+      const tip = document.getElementById(tooltipId);
+      if (!tip) return;
+      tip.textContent = pt.dataset.tip;
+      tip.style.opacity = "1";
+      tip.style.left = "14px";
+      tip.style.top = "28px";
+    });
+    pt.addEventListener("mouseleave", () => {
+      const tip = document.getElementById(tooltipId);
+      if (tip) tip.style.opacity = "0";
+    });
+  });
+}
+
 function renderDashboard() {
   const execList = state.executiveOverview.slice(); // sorted ascending by monthKey
   const monthSel = document.getElementById("execMonthFilter");
@@ -1003,114 +1172,12 @@ function renderDashboard() {
   const riskBdt = Number(activeRec?.totalRiskFundBdt || 0);
   const riskUsd = riskBdt / rate;
   const roiPct = invBdt > 0 ? ((profitBdt / invBdt) * 100).toFixed(2) : "0.00";
-  const riskPct = invBdt > 0 ? ((riskBdt / invBdt) * 100).toFixed(2) : "0.00";
-  const cumProfitBdt = execList.reduce((s, r) => s + Number(r.actualProfitBdt || 0), 0);
-  const cumRiskBdt = execList.reduce((s, r) => s + Number(r.totalRiskFundBdt || 0), 0);
 
-  document.getElementById("kpiGrid").innerHTML = `
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">Name of Month</span><span class="pill-tag">Month</span></div>
-      <div class="kpi-value" style="font-size:1.35rem;">${esc(activeRec?.monthName || "Not Set")}</div>
-      <div class="kpi-foot">${execList.length} published month(s)</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">Total Investment BDT</span><span class="pill-tag">BDT</span></div>
-      <div class="kpi-value" style="color:#92400e;">${fmtBdt(invBdt)}</div>
-      <div class="kpi-foot">Rate: 1 USD = &#2547;${rate}</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">Total Investment USD</span><span class="pill-tag">USD</span></div>
-      <div class="kpi-value" style="color:#0284c7;">${fmtUsdPrecise(invUsd)}</div>
-      <div class="kpi-foot">Converted @ &#2547;${rate} BDT/USD</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">+ Actual Profit (BDT)</span><span class="pill-tag">${Number(roiPct) >= 0 ? "Profit" : "Loss"}</span></div>
-      <div class="kpi-value" style="color:${profitBdt >= 0 ? "#059669" : "#dc2626"};">${fmtBdt(profitBdt)}</div>
-      <div class="kpi-foot">${fmtUsdPrecise(profitUsd)} &bull; ROI: ${roiPct}%</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">+ Total Risk Fund Saved</span><span class="pill-tag">Reserve</span></div>
-      <div class="kpi-value" style="color:#d97706;">${fmtBdt(riskBdt)}</div>
-      <div class="kpi-foot">${fmtUsdPrecise(riskUsd)} &bull; ${riskPct}% reserve</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">Rate USD to BDT</span><span class="pill-tag">FX</span></div>
-      <div class="kpi-value" style="color:#0369a1;">&#2547;${rate}</div>
-      <div class="kpi-foot">All-time Risk Fund: ${fmtBdt(cumRiskBdt)} | Profit: ${fmtBdt(cumProfitBdt)}</div>
-    </div>
-  `;
+  document.getElementById("kpiGrid").innerHTML = renderExecKpiCardsHtml(activeRec, execList);
 
-  // CHART 1: Monthly Executive Trajectory formatted strictly from Admin Executive Overview data
   const sliceCount = chartRange === "6m" ? 6 : (chartRange === "1y" ? 12 : execList.length);
   const series = execList.slice(-Math.max(1, sliceCount));
-  const valWrap = document.getElementById("valuationChartWrap");
-  if (!series.length) {
-    valWrap.innerHTML = `<p style="text-align:center;padding:36px 16px;color:#64748b;">No Executive Overview monthly entries yet. Charts will auto-format as soon as Admin saves a month.</p>`;
-  } else {
-    const maxScale = Math.max(
-      1,
-      ...series.map(m => Math.max(Number(m.totalInvestmentBdt || 0), Math.abs(Number(m.actualProfitBdt || 0)), Number(m.totalRiskFundBdt || 0)))
-    );
-    const leftPad = 36, rightPad = 24, chartW = 480, plotW = chartW - leftPad - rightPad;
-    const stepX = series.length > 1 ? plotW / (series.length - 1) : 0;
-    const barW = Math.min(34, Math.max(14, Math.floor(plotW / Math.max(2, series.length * 1.8))));
-    const baseY = 152, topY = 26, usableH = baseY - topY;
-    const pts = series.map((m, i) => {
-      const x = series.length === 1 ? chartW / 2 : (leftPad + i * stepX);
-      const mInv = Number(m.totalInvestmentBdt || 0);
-      const mProf = Number(m.actualProfitBdt || 0);
-      const mRisk = Number(m.totalRiskFundBdt || 0);
-      const yInv = baseY - (mInv / maxScale) * usableH;
-      const yProf = baseY - (Math.max(0, mProf) / maxScale) * usableH;
-      const yRisk = baseY - (mRisk / maxScale) * usableH;
-      return {
-        x,
-        yInv,
-        barH: Math.max(2, baseY - yInv),
-        yProf,
-        yRisk,
-        label: (m.monthName || m.monthKey || "").slice(0, 8),
-        tip: `${m.monthName} (Rate ৳${m.rateUsdToBdt}) — Inv: ${fmtBdt(mInv)} (${fmtUsdPrecise(m.totalInvestmentUsd)}) | Profit: ${fmtBdt(mProf)} | Risk Fund: ${fmtBdt(mRisk)}`
-      };
-    });
-    const profLine = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.yProf.toFixed(1)}`).join(" ");
-    const riskLine = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.yRisk.toFixed(1)}`).join(" ");
-
-    valWrap.innerHTML = `
-      <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;font-weight:700;margin-bottom:6px;color:#475569;">
-        <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:#38bdf8;display:inline-block;"></span>Investment (BDT)</span>
-        <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:50%;background:#059669;display:inline-block;"></span>Actual Profit (BDT)</span>
-        <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:2px;background:#f59e0b;display:inline-block;"></span>Risk Fund Saved (BDT)</span>
-      </div>
-      <svg viewBox="0 0 ${chartW} 195" width="100%" height="195" aria-label="Executive Overview Trajectory Chart">
-        <path d="M22 ${baseY}H458M22 ${(baseY + topY) / 2}H458M22 ${topY}H458" stroke="#e2e8f0" stroke-dasharray="4 4"/>
-        ${pts.map(p => `<rect x="${(p.x - barW / 2).toFixed(1)}" y="${p.yInv.toFixed(1)}" width="${barW}" height="${p.barH.toFixed(1)}" rx="5" fill="#7dd3fc" fill-opacity="0.72" />`).join("")}
-        ${pts.length > 1 ? `<path d="${profLine}" fill="none" stroke="#059669" stroke-width="2.8" stroke-linecap="round"/>` : ""}
-        ${pts.length > 1 ? `<path d="${riskLine}" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="5 4" stroke-linecap="round"/>` : ""}
-        ${pts.map(p => `
-          <g class="chart-pt" data-tip="${esc(p.tip)}" style="cursor:pointer;">
-            <circle cx="${p.x.toFixed(1)}" cy="${p.yProf.toFixed(1)}" r="5" fill="#ffffff" stroke="#059669" stroke-width="2.5"/>
-            <circle cx="${p.x.toFixed(1)}" cy="${p.yRisk.toFixed(1)}" r="4.5" fill="#ffffff" stroke="#f59e0b" stroke-width="2.4"/>
-            <text x="${p.x.toFixed(1)}" y="176" text-anchor="middle" font-size="10.5" fill="#475569" font-weight="700">${esc(p.label)}</text>
-          </g>`).join("")}
-      </svg>
-      <div id="valTooltip" class="chart-tooltip"></div>
-    `;
-
-    document.querySelectorAll("#valuationChartWrap .chart-pt").forEach(pt => {
-      pt.addEventListener("mouseenter", () => {
-        const tip = document.getElementById("valTooltip");
-        tip.textContent = pt.dataset.tip;
-        tip.style.opacity = "1";
-        tip.style.left = "14px";
-        tip.style.top = "28px";
-      });
-      pt.addEventListener("mouseleave", () => {
-        const tip = document.getElementById("valTooltip");
-        if (tip) tip.style.opacity = "0";
-      });
-    });
-  }
+  renderExecTrajectoryChart(document.getElementById("valuationChartWrap"), series, "valTooltip");
 
   // CHART 2: Executive Breakdown Donut (Investment BDT vs Actual Profit BDT vs Risk Fund Saved BDT)
   const slices = activeRec ? [
@@ -1785,6 +1852,19 @@ function toggleLang() {
 }
 document.getElementById("btnLangToggle").addEventListener("click", toggleLang);
 document.getElementById("btnAuthLang").addEventListener("click", toggleLang);
+document.querySelectorAll(".theme-toggle-btn").forEach(btn => btn.addEventListener("click", toggleThemeMode));
+document.getElementById("btnNotifications")?.addEventListener("click", openNotificationsModal);
+document.getElementById("btnMarkNotifsRead")?.addEventListener("click", () => {
+  markAllNotificationsRead();
+  toast(currentLang === "bn" ? "সব নোটিফিকেশন পঠিত হয়েছে" : "All notifications marked as read");
+});
+document.querySelectorAll(".user-dash-report-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    currentUserDashReportTab = btn.dataset.udReport || "all";
+    renderUserDashboard();
+  });
+});
+document.getElementById("userDashExecMonthSelect")?.addEventListener("change", renderUserDashboard);
 
 document.getElementById("btnModeTable").addEventListener("click", () => { inventoryMode = "table"; renderInventory(); });
 document.getElementById("btnModeCards").addEventListener("click", () => { inventoryMode = "cards"; renderInventory(); });
@@ -3085,4 +3165,256 @@ document.getElementById("execOverviewForm")?.addEventListener("submit", async e 
   }
 });
 
+function getUserScopedReportEntries() {
+  if (!currentAuthUser) return [];
+  const uid = currentAuthUser.uid;
+  const userMob = normalizeMobile(currentProfile?.mobileNo || "");
+  if (currentProfile?.role === "admin") return state.reportEntries.slice();
+  return state.reportEntries.filter(r =>
+    r.ownerUid === uid ||
+    r.createdByUid === uid ||
+    (userMob && normalizeMobile(r.mobileNo || "") === userMob)
+  );
+}
+
+function renderUserDashboard() {
+  const section = document.getElementById("view-user-dashboard");
+  if (!section) return;
+
+  const isAdminUser = currentProfile?.role === "admin";
+  const greetEl = document.getElementById("userDashGreeting");
+  const scopeMetaEl = document.getElementById("userDashScopeMeta");
+  const scopeBadgeEl = document.getElementById("userDashScopeBadge");
+  if (greetEl) {
+    greetEl.textContent = `${currentProfile?.displayName || "Investor"} — USER DASHBOARD`;
+  }
+  if (scopeMetaEl) {
+    scopeMetaEl.textContent = isAdminUser
+      ? "Admin view inside User Dashboard: previewing scoped reports & company Executive Overview"
+      : "Showing strictly your own reports (linked by User Account / Mobile No PK) & Executive Overview";
+  }
+  if (scopeBadgeEl) {
+    scopeBadgeEl.textContent = currentProfile?.mobileNo
+      ? `Mobile PK: ${currentProfile.mobileNo}`
+      : (isAdminUser ? "Admin Scope" : "UID Isolated");
+  }
+
+  document.querySelectorAll(".user-dash-report-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.udReport === currentUserDashReportTab);
+  });
+
+  const rate = getActiveExchangeRate();
+  const ownEntries = getUserScopedReportEntries();
+  const sumUsd = t => ownEntries.filter(r => r.reportType === t).reduce((s, r) => s + getBdtAndUsdForRecord(r).usd, 0);
+  const sumBdt = t => ownEntries.filter(r => r.reportType === t).reduce((s, r) => s + getBdtAndUsdForRecord(r).bdt, 0);
+
+  const reportKpiEl = document.getElementById("userDashReportKpi");
+  if (reportKpiEl) {
+    reportKpiEl.innerHTML = `
+      <div class="kpi-card"><div class="kpi-label">1. My Investment</div><div class="kpi-value" style="color:#92400e;">${fmtBdt(sumBdt("investment"))}</div><div class="kpi-foot" style="color:#0284c7;font-weight:700;">${fmtUsdPrecise(sumUsd("investment"))} (@ &#2547;${rate})</div></div>
+      <div class="kpi-card"><div class="kpi-label">2. Monthly Profit &amp; Loss</div><div class="kpi-value" style="color:${sumBdt("pnl") >= 0 ? "#059669" : "#dc2626"};">${fmtBdt(sumBdt("pnl"))}</div><div class="kpi-foot">${fmtUsdPrecise(sumUsd("pnl"))} (@ &#2547;${rate})</div></div>
+      <div class="kpi-card"><div class="kpi-label">3. Payment Report</div><div class="kpi-value">${fmtBdt(sumBdt("payment"))}</div><div class="kpi-foot">${fmtUsdPrecise(sumUsd("payment"))} (@ &#2547;${rate})</div></div>
+      <div class="kpi-card"><div class="kpi-label">4. Profit Distribution</div><div class="kpi-value" style="color:#d97706;">${fmtBdt(sumBdt("distribution"))}</div><div class="kpi-foot">${fmtUsdPrecise(sumUsd("distribution"))} (@ &#2547;${rate})</div></div>
+      <div class="kpi-card"><div class="kpi-label">5. Deposit Amount</div><div class="kpi-value" style="color:#0369a1;">${fmtBdt(sumBdt("deposit"))}</div><div class="kpi-foot">${fmtUsdPrecise(sumUsd("deposit"))} (@ &#2547;${rate})</div></div>
+    `;
+  }
+
+  const activeHeading = document.getElementById("userDashActiveReportHeading");
+  if (activeHeading) {
+    activeHeading.textContent = currentUserDashReportTab === "all"
+      ? `All My Reports (${ownEntries.length})`
+      : (REPORT_TITLES[currentUserDashReportTab] || "My Personal Reports");
+  }
+
+  const filtered = currentUserDashReportTab === "all"
+    ? ownEntries
+    : ownEntries.filter(r => r.reportType === currentUserDashReportTab);
+
+  const tableWrap = document.getElementById("userDashReportTableWrap");
+  if (tableWrap) {
+    if (!filtered.length) {
+      tableWrap.innerHTML = `<p style="text-align:center;padding:24px;color:#64748b;">No personal report entries found for this filter. Linked entries created for your account or Mobile No (PK) will appear here automatically.</p>`;
+    } else {
+      tableWrap.innerHTML = `<div class="table-scroll"><table>
+        <thead><tr><th>Date</th><th>Report Type</th><th>Mobile No (PK)</th><th>Investor / Title</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Status / Notes</th></tr></thead>
+        <tbody>${filtered.map(r => {
+          const vals = getBdtAndUsdForRecord(r);
+          const lbl = (REPORT_TITLES[r.reportType] || r.reportType || "Report").replace(" (PK: Mobile No)", "");
+          return `<tr>
+            <td>${esc(r.date || "—")}</td>
+            <td><span class="pill-tag">${esc(lbl)}</span></td>
+            <td><strong>${esc(r.mobileNo || "—")}</strong></td>
+            <td>${esc(r.investorName || r.sector || r.notes || "Entry")}</td>
+            <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong></td>
+            <td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong><div style="font-size:10.5px;color:#64748b;">@ &#2547;${vals.rate}</div></td>
+            <td>${esc(r.status || r.notes || "Recorded")}</td>
+          </tr>`;
+        }).join("")}</tbody></table></div>`;
+    }
+  }
+
+  // Executive Overview section inside User Dashboard
+  const execList = state.executiveOverview.slice();
+  const monthSel = document.getElementById("userDashExecMonthSelect");
+  if (monthSel) {
+    const prev = monthSel.value || "latest";
+    monthSel.innerHTML = `<option value="latest">Latest Month (${execList.length})</option>` +
+      execList.slice().reverse().map(r => `<option value="${esc(r.id)}">${esc(r.monthName || r.monthKey)}</option>`).join("");
+    monthSel.value = prev === "latest" || execList.some(r => r.id === prev) ? prev : "latest";
+  }
+
+  const pickedId = monthSel?.value || "latest";
+  const activeRec = execList.length
+    ? (pickedId === "latest" ? execList[execList.length - 1] : (execList.find(x => x.id === pickedId) || execList[execList.length - 1]))
+    : null;
+
+  const execHeadingEl = document.getElementById("userDashExecHeading");
+  const execMetaEl = document.getElementById("userDashExecMeta");
+  if (execHeadingEl) {
+    execHeadingEl.textContent = activeRec ? `${activeRec.monthName} — Executive Overview` : "Executive Overview (Awaiting Admin Input)";
+  }
+  if (execMetaEl) {
+    execMetaEl.textContent = activeRec
+      ? `Rate: 1 USD = ৳${Number(activeRec.rateUsdToBdt || BDT_TO_USD_RATE)}${activeRec.notes ? " • " + activeRec.notes : ""}`
+      : "Admin has not published monthly Executive Overview figures yet.";
+  }
+
+  const execKpiEl = document.getElementById("userDashExecKpi");
+  if (execKpiEl) execKpiEl.innerHTML = renderExecKpiCardsHtml(activeRec, execList);
+
+  renderExecTrajectoryChart(document.getElementById("userDashExecChartWrap"), execList.slice(-12), "userDashValTooltip");
+
+  const mixWrap = document.getElementById("userDashPersonalChartWrap");
+  if (mixWrap) {
+    const slices = [
+      { label: "1. My Investment (BDT)", bdt: Math.max(0, sumBdt("investment")), color: "#0284c7" },
+      { label: "2. My Profit / Loss (BDT)", bdt: Math.abs(sumBdt("pnl")), color: sumBdt("pnl") >= 0 ? "#059669" : "#dc2626" },
+      { label: "3. Payments (BDT)", bdt: Math.max(0, sumBdt("payment")), color: "#6366f1" },
+      { label: "4. Profit Distributed (BDT)", bdt: Math.max(0, sumBdt("distribution")), color: "#f59e0b" },
+      { label: "5. Deposit Amount (BDT)", bdt: Math.max(0, sumBdt("deposit")), color: "#0ea5e9" }
+    ].filter(s => s.bdt > 0);
+    const totalPersonal = slices.reduce((s, x) => s + x.bdt, 0) || 1;
+    let offset = 0;
+    const rad = 54, circ = 2 * Math.PI * rad;
+    const rings = slices.map(item => {
+      const dash = (item.bdt / totalPersonal) * circ;
+      const el = `<circle cx="75" cy="75" r="${rad}" fill="none" stroke="${item.color}" stroke-width="20" stroke-dasharray="${dash} ${circ}" stroke-dashoffset="${-offset}" transform="rotate(-90 75 75)"/>`;
+      offset += dash;
+      return el;
+    }).join("");
+
+    mixWrap.innerHTML = `
+      <svg viewBox="0 0 150 150" width="155" height="155" aria-label="Personal Report Breakdown Donut">
+        <circle cx="75" cy="75" r="${rad}" fill="none" stroke="#e2e8f0" stroke-width="20"/>
+        ${rings}
+        <text x="75" y="71" text-anchor="middle" font-size="14" font-weight="800" fill="#0284c7">${ownEntries.length}</text>
+        <text x="75" y="88" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">MY ENTRIES</text>
+      </svg>
+      <div class="legend-list">
+        ${slices.map(item => `
+          <div class="legend-row">
+            <span style="display:flex;align-items:center;gap:8px;"><span class="legend-swatch" style="background:${item.color}"></span>${esc(item.label)}</span>
+            <strong style="text-align:right;">${fmtBdt(item.bdt)} <small style="color:#64748b;">(${Math.round((item.bdt / totalPersonal) * 100)}%)</small></strong>
+          </div>`).join("") || "<span style='color:#64748b'>No personal report amounts recorded yet.</span>"}
+      </div>
+    `;
+  }
+}
+
+function getNotifTimestampMs(ts) {
+  if (!ts) return 0;
+  if (typeof ts.toDate === "function") return ts.toDate().getTime();
+  if (typeof ts.seconds === "number") return ts.seconds * 1000;
+  const parsed = Date.parse(ts);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function getNotifSeenMs() {
+  const uid = currentAuthUser?.uid || "anon";
+  return Number(localStorage.getItem(`${NOTIF_SEEN_KEY}:${uid}`) || 0);
+}
+
+function buildNotificationsList() {
+  const items = [];
+  state.executiveOverview.forEach(m => {
+    const tsMs = getNotifTimestampMs(m.updatedAt || m.createdAt) || Date.parse((m.monthKey || "2026-01") + "-01") || 0;
+    items.push({
+      id: "exec_" + m.id,
+      title: `Executive Overview • ${m.monthName || m.monthKey}`,
+      body: `Inv: ${fmtBdt(m.totalInvestmentBdt)} (${fmtUsdPrecise(m.totalInvestmentUsd)}) | Profit: ${fmtBdt(m.actualProfitBdt)} | Risk Fund: ${fmtBdt(m.totalRiskFundBdt)}`,
+      tsMs,
+      tag: "Executive"
+    });
+  });
+
+  getUserScopedReportEntries().forEach(r => {
+    const tsMs = getNotifTimestampMs(r.updatedAt || r.createdAt) || Date.parse(r.date || "") || 0;
+    const vals = getBdtAndUsdForRecord(r);
+    const lbl = (REPORT_TITLES[r.reportType] || r.reportType || "Report").replace(" (PK: Mobile No)", "");
+    items.push({
+      id: "rep_" + r.id,
+      title: `${lbl} • ${r.mobileNo || r.investorName || "Entry"}`,
+      body: `${fmtBdt(vals.bdt)} (${fmtUsdPrecise(vals.usd)}) @ ৳${vals.rate}${r.notes ? " — " + r.notes : ""}`,
+      tsMs,
+      tag: "Report"
+    });
+  });
+
+  state.assets.forEach(a => {
+    const tsMs = getNotifTimestampMs(a.updatedAt || a.createdAt) || Date.parse(a.date || "") || 0;
+    const vals = getBdtAndUsdForRecord(a);
+    items.push({
+      id: "asset_" + a.id,
+      title: `Asset / Investor • ${a.name || a.tag}`,
+      body: `${a.mobileNo ? "PK: " + a.mobileNo + " • " : ""}${fmtBdt(vals.bdt)} (${fmtUsdPrecise(vals.usd)})`,
+      tsMs,
+      tag: "Asset"
+    });
+  });
+
+  return items.sort((a, b) => b.tsMs - a.tsMs).slice(0, 25);
+}
+
+function renderNotificationsBadge() {
+  const badge = document.getElementById("notifBadge");
+  if (!badge) return;
+  const seenMs = getNotifSeenMs();
+  const list = buildNotificationsList();
+  const unread = list.filter(item => item.tsMs > seenMs).length;
+  badge.hidden = unread === 0;
+  badge.textContent = unread > 99 ? "99+" : String(unread);
+}
+
+function openNotificationsModal() {
+  const modal = document.getElementById("notifModal");
+  const wrap = document.getElementById("notifListWrap");
+  if (!modal || !wrap) return;
+  const seenMs = getNotifSeenMs();
+  const list = buildNotificationsList();
+  if (!list.length) {
+    wrap.innerHTML = `<p style="text-align:center;padding:24px;color:#64748b;margin:0;">No notifications yet.</p>`;
+  } else {
+    wrap.innerHTML = list.map(item => `
+      <div class="notif-item ${item.tsMs > seenMs ? "unread" : ""}">
+        <div class="notif-item-head">
+          <span>${esc(item.title)}</span>
+          <span class="pill-tag">${esc(item.tag)}</span>
+        </div>
+        <div class="notif-item-body">${esc(item.body)}</div>
+        <div class="notif-item-time">${item.tsMs ? new Date(item.tsMs).toLocaleString() : "Synced"}</div>
+      </div>
+    `).join("");
+  }
+  modal.hidden = false;
+}
+
+function markAllNotificationsRead() {
+  const uid = currentAuthUser?.uid || "anon";
+  localStorage.setItem(`${NOTIF_SEEN_KEY}:${uid}`, String(Date.now()));
+  renderNotificationsBadge();
+  const modal = document.getElementById("notifModal");
+  if (modal && !modal.hidden) openNotificationsModal();
+}
+
+applyThemeMode();
 applyLanguage();
