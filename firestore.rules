@@ -19,7 +19,11 @@ rules_version = '2';
 //   - displayName: string (required, <= 120 chars)
 //   - role: string (required, enum: ['admin', 'staff'])
 //   - status: string (required, enum: ['active', 'disabled'])
-//   - mobileNo: string (optional, <= 24 chars, admin-managed link to investor/owner records)
+//   - mobileNo: string (optional, <= 24 chars, admin-managed link to investor/owner records; immutable for non-admins)
+//   - profileMobileNo: string (optional, <= 24 chars, user-editable contact mobile number; separate from mobileNo PK)
+//   - investedAmountBdt: number (optional, >= 0 and <= 100000000000)
+//   - workingAs: string (optional, enum: ['', 'Investor', 'Online Partner', 'MASSBD Affiliate', 'Others'])
+//   - workingAsOther: string (optional, <= 80 chars)
 //   - lastLoginAt: timestamp | string (optional, <= 64 chars if string)
 //   - assetsCreated: int (optional, >= 0)
 //   - assetsUpdated: int (optional, >= 0)
@@ -27,7 +31,7 @@ rules_version = '2';
 //   - createdAt: timestamp | string (optional, <= 64 chars if string)
 //   - updatedAt: timestamp | string (optional, <= 64 chars if string)
 //   - createdBy: string (optional, <= 128 chars)
-//   - updatedBy: string (optional, <= 128 chars)
+//   - updatedBy: string (optional, <= 128 chars; non-admins may only set to request.auth.uid)
 //
 // Collection: assets
 // Document ID: {assetId}
@@ -172,8 +176,19 @@ service cloud.firestore {
     function isDocOwner(data) {
       return isActiveUser() && (
         ('ownerUid' in data && data.ownerUid == request.auth.uid) ||
-        ('createdByUid' in data && data.createdByUid == request.auth.uid) ||
-        (callerMobile() != '' && 'mobileNo' in data && data.mobileNo == callerMobile())
+        ((!('ownerUid' in data) || data.ownerUid == '') &&
+         'createdByUid' in data && data.createdByUid == request.auth.uid) ||
+        (callerMobile() != '' &&
+         'mobileNo' in data && data.mobileNo == callerMobile() &&
+         (!('ownerUid' in data) || data.ownerUid == '' || data.ownerUid == request.auth.uid))
+      );
+    }
+
+    function isMaintenanceOwner(data) {
+      return isActiveUser() && (
+        data.get('ownerUid', '') == request.auth.uid ||
+        (data.get('ownerUid', '') == '' &&
+         data.get('createdByUid', '') == request.auth.uid)
       );
     }
 
@@ -224,7 +239,7 @@ service cloud.firestore {
     }
 
     function isValidUser(data, userId) {
-      return data.keys().size() <= 22 &&
+      return data.keys().size() <= 26 &&
              hasRequiredFields(data, ['uid', 'email', 'displayName', 'role', 'status']) &&
              isValidBoundedString(data.uid, 1, 128) &&
              data.uid == userId &&
@@ -233,6 +248,10 @@ service cloud.firestore {
              data.role in ['admin', 'staff'] &&
              data.status in ['active', 'disabled'] &&
              isOptionalBoundedString(data, 'mobileNo', 24) &&
+             isOptionalBoundedString(data, 'profileMobileNo', 24) &&
+             (!('investedAmountBdt' in data) || (data.investedAmountBdt is number && data.investedAmountBdt >= 0 && data.investedAmountBdt <= 100000000000)) &&
+             (!('workingAs' in data) || (data.workingAs is string && data.workingAs in ['', 'Investor', 'Online Partner', 'MASSBD Affiliate', 'Others'])) &&
+             isOptionalBoundedString(data, 'workingAsOther', 80) &&
              isOptionalTimestampOrString(data, 'lastLoginAt') &&
              isOptionalTimestampOrString(data, 'createdAt') &&
              isOptionalTimestampOrString(data, 'updatedAt') &&
@@ -311,7 +330,9 @@ service cloud.firestore {
              isOptionalBoundedString(data, 'summary', 1000) &&
              isOptionalBoundedString(data, 'actorEmail', 254) &&
              isOptionalBoundedString(data, 'actorName', 120) &&
-             (!('actorRole' in data) || data.actorRole in ['admin', 'staff']) &&
+             (!('actorRole' in data) ||
+              (data.actorRole in ['admin', 'staff'] &&
+               data.actorRole == userDoc(request.auth.uid).data.role)) &&
              isOptionalTimestampOrString(data, 'createdAt') &&
              isOptionalTimestampOrString(data, 'timestamp');
     }
@@ -433,7 +454,13 @@ service cloud.firestore {
                         request.auth.uid == userId &&
                         isValidUser(request.resource.data, userId) &&
                         request.resource.data.diff(resource.data).affectedKeys()
-                          .hasOnly(['lastLoginAt', 'assetsCreated', 'assetsUpdated', 'ticketsLogged', 'displayName']));
+                          .hasOnly([
+                            'lastLoginAt', 'assetsCreated', 'assetsUpdated', 'ticketsLogged',
+                            'displayName', 'profileMobileNo', 'investedAmountBdt',
+                            'workingAs', 'workingAsOther', 'updatedAt', 'updatedBy'
+                          ]) &&
+                        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['updatedBy']) ||
+                         ('updatedBy' in request.resource.data && request.resource.data.updatedBy == request.auth.uid)));
 
       allow delete: if isAdmin() && userId != request.auth.uid;
     }
@@ -445,9 +472,9 @@ service cloud.firestore {
                        (isActiveUser() &&
                         isValidAsset(request.resource.data) &&
                         request.resource.data.get('createdByUid', '') == request.auth.uid &&
-                        (!('ownerUid' in request.resource.data) ||
-                         request.resource.data.ownerUid == request.auth.uid ||
-                         request.resource.data.ownerUid == '') &&
+                        request.resource.data.get('ownerUid', '') == request.auth.uid &&
+                        (!('updatedByUid' in request.resource.data) ||
+                         request.resource.data.updatedByUid == request.auth.uid) &&
                         (callerMobile() == '' ||
                          request.resource.data.get('mobileNo', '') == callerMobile()));
       allow update: if (isAdmin() &&
@@ -458,34 +485,38 @@ service cloud.firestore {
                         request.resource.data.id == resource.data.id &&
                         request.resource.data.get('createdByUid', '') == resource.data.get('createdByUid', '') &&
                         request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', '') &&
-                        (callerMobile() == '' ||
-                         request.resource.data.get('mobileNo', '') == callerMobile()));
+                        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt']) &&
+                        (!('updatedByUid' in request.resource.data) ||
+                         request.resource.data.updatedByUid == request.auth.uid) &&
+                        ((callerMobile() != '' &&
+                          request.resource.data.get('mobileNo', '') == callerMobile()) ||
+                         (callerMobile() == '' &&
+                          (resource.data.get('ownerUid', '') == request.auth.uid ||
+                           request.resource.data.get('mobileNo', '') == resource.data.get('mobileNo', '')))));
       allow delete: if isAdmin();
     }
 
     // Maintenance & service work orders (admin full access; active user read/write own tickets; admin-only delete)
     match /maintenance/{ticketId} {
-      allow read: if isAdmin() ||
-                     (isActiveUser() &&
-                      (('ownerUid' in resource.data && resource.data.ownerUid == request.auth.uid) ||
-                       ('createdByUid' in resource.data && resource.data.createdByUid == request.auth.uid)));
+      allow read: if isAdmin() || isMaintenanceOwner(resource.data);
       allow create: if (isAdmin() && isValidMaintenanceTicket(request.resource.data)) ||
                        (isActiveUser() &&
                         isValidMaintenanceTicket(request.resource.data) &&
                         request.resource.data.get('createdByUid', '') == request.auth.uid &&
-                        (!('ownerUid' in request.resource.data) ||
-                         request.resource.data.ownerUid == request.auth.uid ||
-                         request.resource.data.ownerUid == ''));
+                        request.resource.data.get('ownerUid', '') == request.auth.uid &&
+                        (!('updatedByUid' in request.resource.data) ||
+                         request.resource.data.updatedByUid == request.auth.uid));
       allow update: if (isAdmin() &&
                         isValidMaintenanceTicket(request.resource.data) &&
                         request.resource.data.id == resource.data.id) ||
-                       (isActiveUser() &&
-                        (resource.data.get('ownerUid', '') == request.auth.uid ||
-                         resource.data.get('createdByUid', '') == request.auth.uid) &&
+                       (isMaintenanceOwner(resource.data) &&
                         isValidMaintenanceTicket(request.resource.data) &&
                         request.resource.data.id == resource.data.id &&
                         request.resource.data.get('createdByUid', '') == resource.data.get('createdByUid', '') &&
-                        request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', ''));
+                        request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', '') &&
+                        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt']) &&
+                        (!('updatedByUid' in request.resource.data) ||
+                         request.resource.data.updatedByUid == request.auth.uid));
       allow delete: if isAdmin();
     }
 
@@ -504,9 +535,9 @@ service cloud.firestore {
                        (isActiveUser() &&
                         isValidReportEntry(request.resource.data) &&
                         request.resource.data.get('createdByUid', '') == request.auth.uid &&
-                        (!('ownerUid' in request.resource.data) ||
-                         request.resource.data.ownerUid == request.auth.uid ||
-                         request.resource.data.ownerUid == '') &&
+                        request.resource.data.get('ownerUid', '') == request.auth.uid &&
+                        (!('updatedByUid' in request.resource.data) ||
+                         request.resource.data.updatedByUid == request.auth.uid) &&
                         (callerMobile() == '' ||
                          request.resource.data.mobileNo == callerMobile()));
       allow update: if (isAdmin() &&
@@ -517,8 +548,14 @@ service cloud.firestore {
                         request.resource.data.id == resource.data.id &&
                         request.resource.data.get('createdByUid', '') == resource.data.get('createdByUid', '') &&
                         request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', '') &&
-                        (callerMobile() == '' ||
-                         request.resource.data.mobileNo == callerMobile()));
+                        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt']) &&
+                        (!('updatedByUid' in request.resource.data) ||
+                         request.resource.data.updatedByUid == request.auth.uid) &&
+                        ((callerMobile() != '' &&
+                          request.resource.data.mobileNo == callerMobile()) ||
+                         (callerMobile() == '' &&
+                          (resource.data.get('ownerUid', '') == request.auth.uid ||
+                           request.resource.data.mobileNo == resource.data.mobileNo))));
       allow delete: if isAdmin();
     }
 

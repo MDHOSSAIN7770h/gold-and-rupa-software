@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#7dd3fc" />
   <title>GOLD AND RUPA TRADING — Cloud Asset Management</title>
-  <link rel="stylesheet" href="styles.css?v=5.9" />
+  <link rel="stylesheet" href="styles.css?v=6.2" />
 </head>
 <body>
   <!-- SESSION RESTORE LOADER (PREVENTS LOGIN FLASH ON PAGE REFRESH) -->
@@ -77,6 +77,12 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
           JOIN WHATSAPP
         </a>
+      </div>
+      <div class="auth-faq-row">
+        <button id="btnOpenFaqAuth" class="btn-faq-pill" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+          প্রশ্ন ও উত্তর (FAQ — বাংলা)
+        </button>
       </div>
     </div>
   </section>
@@ -150,6 +156,20 @@
             </svg>
           </span>
           <span class="btn-label" data-i18n="navUserDashboard">USER DASHBOARD</span>
+        </button>
+
+        <button id="navUserProfileBtn" class="btn-left btn-left-sub" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <circle cx="9" cy="10" r="2.2" />
+              <path d="M5.8 16a3.6 3.6 0 0 1 6.4 0" />
+              <line x1="14" y1="9" x2="18.5" y2="9" />
+              <line x1="14" y1="13" x2="18.5" y2="13" />
+            </svg>
+          </span>
+          <span class="btn-label" data-i18n="navUserProfile">PROFILE</span>
+          <span id="sidebarWorkingAsBadge" class="btn-badge" hidden></span>
         </button>
 
         <button class="btn-left nav-btn" data-view="inventory" type="button">
@@ -273,6 +293,18 @@
         </button>
 
         <div class="nav-group-label" data-i18n="grpSystem">SYSTEM</div>
+
+        <button id="btnOpenFaqSidebar" class="btn-left" type="button">
+          <span class="btn-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+          </span>
+          <span class="btn-label">FAQ (প্রশ্ন ও উত্তর)</span>
+          <span class="btn-badge">বাংলা</span>
+        </button>
 
         <button id="btnThemeToggle" class="btn-left theme-toggle-btn" type="button" aria-pressed="false">
           <span class="btn-icon">
@@ -550,6 +582,39 @@
             </a>
           </div>
         </article>
+
+        <!-- BANGLA FAQ SECTION -->
+        <article id="homeFaqCard" class="surface-card faq-card" aria-label="সাধারণ প্রশ্ন ও উত্তর (FAQ)">
+          <div class="card-header" style="margin-bottom:14px;">
+            <div>
+              <span class="pill-tag">FAQ &bull; বাংলা গাইড</span>
+              <h4 style="margin:6px 0 2px;">সাধারণ প্রশ্ন ও উত্তর (FAQ)</h4>
+              <p class="card-subtitle" style="margin:0;">অনলাইন ব্যবসা শুরু, ফ্রি ট্রেনিং ও সফটওয়্যার সম্পর্কিত গুরুত্বপূর্ণ প্রশ্নোত্তর</p>
+            </div>
+          </div>
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary class="faq-question">১. আমি কি কোনো বিনিয়োগ ছাড়াই (জিরো ইনভেস্টমেন্টে) অনলাইন ব্যবসা শুরু করতে পারবো?</summary>
+              <div class="faq-answer"><strong>উত্তর: হ্যাঁ।</strong> আপনি কোনো বিনিয়োগ ছাড়াই (০ টাকা ইনভেস্টমেন্টে) অনলাইনে ব্যবসা শুরু করতে পারবেন।</div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-question">২. আমি কি ফ্রি ট্রেনিং পাবো?</summary>
+              <div class="faq-answer"><strong>উত্তর: হ্যাঁ।</strong> আপনি সম্পূর্ণ ফ্রি ট্রেনিং পাবেন।</div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-question">৩. কারা এই ব্যবসা করতে পারবে?</summary>
+              <div class="faq-answer"><strong>উত্তর: যেকোনো ব্যক্তি।</strong> ছাত্র, চাকরিজীবী, গৃহিণী বা ব্যবসায়ী — যে কেউ এই ব্যবসা করতে পারবেন।</div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-question">৪. আমি পণ্য/সার্ভিস এবং সফটওয়্যার কোথায় পাবো?</summary>
+              <div class="faq-answer"><strong>উত্তর:</strong> আমাদের সফটওয়্যার থেকেই সকল পণ্য, সার্ভিস এবং প্রয়োজনীয় সফটওয়্যার সরবরাহ করা হবে।</div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-question">৫. কিভাবে শুরু করবো?</summary>
+              <div class="faq-answer"><strong>উত্তর:</strong> শুধু রেজিস্ট্রেশন করুন, ফ্রি ট্রেনিং নিন এবং ব্যবসা শুরু করুন।</div>
+            </details>
+          </div>
+        </article>
       </section>
 
       <!-- VIEW 2: ASSET REGISTRY -->
@@ -709,6 +774,19 @@
                 <div class="field field-full">
                   <label for="newUserMobileNo">Linked Investor Mobile No (Primary Key — Isolates User Data)</label>
                   <input id="newUserMobileNo" type="tel" minlength="6" maxlength="24" list="knownMobileList" placeholder="e.g. 01711000001 (User sees only records with this Mobile No or Owner UID)" />
+                </div>
+                <div class="field">
+                  <label for="newUserInvestedAmountBdt">Invested Amount BDT (&#2547;)</label>
+                  <input id="newUserInvestedAmountBdt" type="number" min="0" step="0.01" placeholder="e.g. 500000 (Optional)" />
+                </div>
+                <div class="field">
+                  <label for="newUserWorkingAs">Working As</label>
+                  <select id="newUserWorkingAs">
+                    <option value="Investor">Investor</option>
+                    <option value="Online Partner">Online Partner</option>
+                    <option value="MASSBD Affiliate">MASSBD Affiliate</option>
+                    <option value="Others">Others</option>
+                  </select>
                 </div>
               </div>
               <div class="modal-actions" style="justify-content:flex-start;">
@@ -1128,20 +1206,29 @@
         </article>
       </section>
 
-      <!-- VIEW 8: USER DASHBOARD (OWN REPORTS + EXECUTIVE OVERVIEW CHARTS) -->
+      <!-- VIEW 8: USER DASHBOARD (STRICTLY OWN USER DATA ONLY) -->
       <section id="view-user-dashboard" class="view-section" aria-label="User Dashboard">
         <article class="surface-card" style="margin-bottom:16px;">
           <div class="user-dash-banner">
             <div>
               <div style="font-size:11.5px;font-weight:800;letter-spacing:0.06em;color:#0284c7;" data-i18n="userDashEyebrow">PERSONAL INVESTOR PORTAL</div>
               <h3 id="userDashGreeting" style="margin:4px 0 4px;">USER DASHBOARD</h3>
-              <p id="userDashScopeMeta" class="card-subtitle" style="margin:0;">Showing strictly your own reports and Admin-published Executive Overview</p>
+              <p id="userDashScopeMeta" class="card-subtitle" style="margin:0;">Showing strictly your own personal profile, investments, and reports only</p>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               <span id="userDashScopeBadge" class="user-dash-scope-pill">Own Data Only</span>
+              <button id="btnOpenUserProfile" class="btn-pill btn-pill-primary" type="button">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px;">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span data-i18n="btnUserProfile">Profile</span>
+              </button>
               <button class="btn-pill btn-pill-outline" data-jump="reports" type="button" data-i18n="btnOpenFullReports">Open Full Reports</button>
             </div>
           </div>
+
+          <div id="userDashProfileSummary" class="user-profile-strip" aria-label="User Profile Summary"></div>
 
           <div id="userDashReportTabs" class="report-tabs" role="tablist" aria-label="User Dashboard Report Filter">
             <button class="report-tab-btn user-dash-report-btn active" data-ud-report="all" type="button">All My Reports</button>
@@ -1159,42 +1246,41 @@
           <div class="card-header">
             <div>
               <h4 id="userDashActiveReportHeading">My Personal Reports</h4>
-              <p class="card-subtitle">Isolated strictly to your user account &amp; linked Mobile No (PK)</p>
+              <p class="card-subtitle">Isolated strictly to your user account &amp; linked Mobile No (PK) &mdash; no other user data is shown</p>
             </div>
           </div>
           <div id="userDashReportTableWrap"></div>
         </article>
 
-        <article class="surface-card" style="margin-bottom:16px;">
+        <article class="surface-card" style="margin-bottom:18px;">
           <div class="card-header">
             <div>
-              <h4 id="userDashExecHeading">Executive Overview (Company Performance)</h4>
-              <p id="userDashExecMeta" class="card-subtitle">Admin-published monthly figures with charts</p>
-            </div>
-            <div class="card-actions">
-              <select id="userDashExecMonthSelect" aria-label="Select Executive Overview Month"></select>
+              <h4 id="userDashAssetsHeading">My Personal Assets &amp; Investments</h4>
+              <p class="card-subtitle">Only asset &amp; investment records owned by your account or verified Mobile No (PK)</p>
             </div>
           </div>
-          <div id="userDashExecKpi" class="kpi-grid" style="margin-bottom:14px;"></div>
+          <div id="userDashAssetsWrap"></div>
         </article>
 
         <div class="analytics-grid">
           <article class="surface-card">
             <div class="card-header">
               <div>
-                <h4 data-i18n="chartValTitle">Investment, Profit &amp; Risk Fund Trajectory</h4>
-                <p class="card-subtitle" data-i18n="chartValSub">Monthly trend from Admin Executive Overview</p>
+                <h4>My Monthly Investment &amp; Activity Trend</h4>
+                <p class="card-subtitle">Calculated strictly from your own personal records only</p>
               </div>
+              <span class="pill-tag">My Data Only</span>
             </div>
-            <div id="userDashExecChartWrap" class="chart-wrap"></div>
+            <div id="userDashPersonalTrendWrap" class="chart-wrap"></div>
           </article>
 
           <article class="surface-card">
             <div class="card-header">
               <div>
-                <h4>My Report Breakdown &amp; Executive Mix</h4>
-                <p class="card-subtitle">Personal totals alongside company reserve &amp; profit ratio</p>
+                <h4>My Personal Report Breakdown</h4>
+                <p class="card-subtitle">Your personal totals across all 5 report categories</p>
               </div>
+              <span class="pill-tag">My Data Only</span>
             </div>
             <div id="userDashPersonalChartWrap" class="donut-wrap"></div>
           </article>
@@ -1499,6 +1585,98 @@
     </div>
   </div>
 
+  <!-- MODAL: USER PROFILE -->
+  <div id="userProfileModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="userProfileModalTitle" hidden>
+    <div class="modal-card" style="max-width:540px;">
+      <div class="modal-header">
+        <h3 id="userProfileModalTitle">User Profile</h3>
+        <button class="icon-btn" data-close="userProfileModal" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="userProfileLiveSummary" class="profile-live-box"></div>
+      <form id="userProfileForm">
+        <input type="hidden" id="profTargetUid" />
+        <div class="form-grid">
+          <div class="field field-full">
+            <label for="profName">Name *</label>
+            <input id="profName" type="text" required maxlength="120" placeholder="Enter your full name" />
+          </div>
+          <div class="field">
+            <label for="profMobileNo">Mobile No <small id="profMobileHint" style="color:#0284c7;font-weight:700;"></small></label>
+            <input id="profMobileNo" type="tel" maxlength="24" placeholder="e.g. 01711000001" />
+          </div>
+          <div class="field">
+            <label for="profInvestedAmountBdt">Invested Amount BDT (&#2547;) <small id="profInvestedUsdHint" style="color:#059669;font-weight:700;"></small></label>
+            <input id="profInvestedAmountBdt" type="number" min="0" step="0.01" placeholder="e.g. 500000" />
+          </div>
+          <div class="field field-full">
+            <label>Working As *</label>
+            <div class="working-as-grid" role="radiogroup" aria-label="Working As">
+              <label class="working-as-option">
+                <input type="radio" name="profWorkingAs" value="Investor" required />
+                <span>INVESTOR</span>
+              </label>
+              <label class="working-as-option">
+                <input type="radio" name="profWorkingAs" value="Online Partner" />
+                <span>ONLINE PARTNER</span>
+              </label>
+              <label class="working-as-option">
+                <input type="radio" name="profWorkingAs" value="MASSBD Affiliate" />
+                <span>MASSBD AFFILIATE</span>
+              </label>
+              <label class="working-as-option">
+                <input type="radio" name="profWorkingAs" value="Others" />
+                <span>OTHERS</span>
+              </label>
+            </div>
+          </div>
+          <div class="field field-full" id="profWorkingAsOtherWrap" hidden>
+            <label for="profWorkingAsOther">Specify Role (Others)</label>
+            <input id="profWorkingAsOther" type="text" maxlength="80" placeholder="e.g. Advisor, Branch Coordinator, Supplier..." />
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button class="btn-pill btn-pill-outline" data-close="userProfileModal" type="button">Cancel</button>
+          <button id="btnSaveUserProfile" class="btn-pill btn-pill-primary" type="submit">Save Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BANGLA FAQ -->
+  <div id="faqModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="faqModalTitle" hidden>
+    <div class="modal-card" style="max-width:580px;">
+      <div class="modal-header">
+        <h3 id="faqModalTitle">সাধারণ প্রশ্ন ও উত্তর (FAQ — বাংলা)</h3>
+        <button class="icon-btn" data-close="faqModal" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary class="faq-question">১. আমি কি কোনো বিনিয়োগ ছাড়াই (জিরো ইনভেস্টমেন্টে) অনলাইন ব্যবসা শুরু করতে পারবো?</summary>
+          <div class="faq-answer"><strong>উত্তর: হ্যাঁ।</strong> আপনি কোনো বিনিয়োগ ছাড়াই (০ টাকা ইনভেস্টমেন্টে) অনলাইনে ব্যবসা শুরু করতে পারবেন।</div>
+        </details>
+        <details class="faq-item" open>
+          <summary class="faq-question">২. আমি কি ফ্রি ট্রেনিং পাবো?</summary>
+          <div class="faq-answer"><strong>উত্তর: হ্যাঁ।</strong> আপনি সম্পূর্ণ ফ্রি ট্রেনিং পাবেন।</div>
+        </details>
+        <details class="faq-item" open>
+          <summary class="faq-question">৩. কারা এই ব্যবসা করতে পারবে?</summary>
+          <div class="faq-answer"><strong>উত্তর: যেকোনো ব্যক্তি।</strong> ছাত্র, চাকরিজীবী, গৃহিণী বা ব্যবসায়ী — যে কেউ এই ব্যবসা করতে পারবেন।</div>
+        </details>
+        <details class="faq-item" open>
+          <summary class="faq-question">৪. আমি পণ্য/সার্ভিস এবং সফটওয়্যার কোথায় পাবো?</summary>
+          <div class="faq-answer"><strong>উত্তর:</strong> আমাদের সফটওয়্যার থেকেই সকল পণ্য, সার্ভিস এবং প্রয়োজনীয় সফটওয়্যার সরবরাহ করা হবে।</div>
+        </details>
+        <details class="faq-item" open>
+          <summary class="faq-question">৫. কিভাবে শুরু করবো?</summary>
+          <div class="faq-answer"><strong>উত্তর:</strong> শুধু রেজিস্ট্রেশন করুন, ফ্রি ট্রেনিং নিন এবং ব্যবসা শুরু করুন।</div>
+        </details>
+      </div>
+      <div class="modal-actions" style="margin-top:16px;">
+        <button class="btn-pill btn-pill-primary" data-close="faqModal" type="button">বন্ধ করুন</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: NOTIFICATIONS -->
   <div id="notifModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle" hidden>
     <div class="modal-card" style="max-width:520px;">
@@ -1532,6 +1710,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="app.js?v=5.7"></script>
+  <script type="module" src="app.js?v=6.0"></script>
 </body>
 </html>

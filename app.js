@@ -80,6 +80,7 @@ const I18N = {
     grpSystem: "SYSTEM",
     navOverview: "Executive Overview",
     navUserDashboard: "USER DASHBOARD",
+    navUserProfile: "PROFILE",
     navRegistry: "Asset Registry",
     navMaint: "Maintenance & Care",
     navValuation: "Valuation & Analytics",
@@ -89,6 +90,7 @@ const I18N = {
     navLocalBusiness: "LOCAL BUSINESS",
     btnNotifications: "Alerts",
     userDashEyebrow: "PERSONAL INVESTOR PORTAL",
+    btnUserProfile: "Profile",
     btnOpenFullReports: "Open Full Reports",
     actTicket: "Log Service Ticket",
     actCsv: "Export CSV Report",
@@ -135,6 +137,7 @@ const I18N = {
     grpSystem: "সিস্টেম",
     navOverview: "প্রধান ড্যাশবোর্ড",
     navUserDashboard: "ইউজার ড্যাশবোর্ড",
+    navUserProfile: "প্রোফাইল",
     navRegistry: "সম্পদ তালিকা",
     navMaint: "মেইনটেন্যান্স ও সার্ভিস",
     navValuation: "মূল্যায়ন ও অবচয়",
@@ -144,6 +147,7 @@ const I18N = {
     navLocalBusiness: "লোকাল বিজনেস",
     btnNotifications: "নোটিফিকেশন",
     userDashEyebrow: "ব্যক্তিগত ইনভেস্টর পোর্টাল",
+    btnUserProfile: "প্রোফাইল",
     btnOpenFullReports: "পূর্ণ রিপোর্ট দেখুন",
     actTicket: "সার্ভিস টিকেট খুলুন",
     actCsv: "CSV রিপোর্ট ডাউনলোড",
@@ -227,7 +231,11 @@ function saveCachedProfile(profile) {
         displayName: profile.displayName || profile.email || "User",
         role: profile.role || "staff",
         status: profile.status || "active",
-        mobileNo: profile.mobileNo || ""
+        mobileNo: profile.mobileNo || "",
+        profileMobileNo: profile.profileMobileNo || "",
+        investedAmountBdt: typeof profile.investedAmountBdt === "number" ? profile.investedAmountBdt : 0,
+        workingAs: profile.workingAs || "",
+        workingAsOther: profile.workingAsOther || ""
       }));
     }
   } catch {}
@@ -296,10 +304,12 @@ function isDecemberEntry(item) {
 
 function getDecemberBdtStats() {
   const rate = getActiveExchangeRate();
+  const scopedReports = getUserScopedReportEntries();
+  const scopedAssets = getUserScopedAssets();
   const entries = [
-    ...state.reportEntries.filter(r => isDecemberEntry(r)).map(r => ({ ...r, _source: "reportEntries" })),
-    ...state.assets
-      .filter(a => isDecemberEntry(a) && !state.reportEntries.some(r => r.id === "rep_" + a.id || r.id === a.id))
+    ...scopedReports.filter(r => isDecemberEntry(r)).map(r => ({ ...r, _source: "reportEntries" })),
+    ...scopedAssets
+      .filter(a => isDecemberEntry(a) && !scopedReports.some(r => r.id === "rep_" + a.id || r.id === a.id))
       .map(a => ({
         id: a.id,
         mobileNo: a.mobileNo || a.custodian || "",
@@ -572,8 +582,59 @@ function subscribeScopedCollection(queryDefs, onMerged, onError) {
   });
 }
 
+function isOwnedByUser(rec, uid, mobileNo = "") {
+  if (!rec || !uid) return false;
+  const owner = String(rec.ownerUid || "").trim();
+  const creator = String(rec.createdByUid || "").trim();
+  const userMob = normalizeMobile(mobileNo || "");
+  const recMob = normalizeMobile(rec.mobileNo || "");
+  if (owner) return owner === uid;
+  if (creator && creator === uid) return true;
+  if (userMob && recMob && recMob === userMob) return true;
+  return false;
+}
+
+function isMaintenanceOwnedByUser(rec, uid) {
+  if (!rec || !uid) return false;
+  const owner = String(rec.ownerUid || "").trim();
+  const creator = String(rec.createdByUid || "").trim();
+  if (owner) return owner === uid;
+  return creator === uid;
+}
+
+function getUserScopedAssets(strictSelf = false) {
+  if (!currentAuthUser) return [];
+  if (!strictSelf && currentProfile?.role === "admin") return state.assets.slice();
+  return state.assets.filter(a => isOwnedByUser(a, currentAuthUser.uid, currentProfile?.mobileNo || ""));
+}
+
+function getUserScopedMaintenance(strictSelf = false) {
+  if (!currentAuthUser) return [];
+  if (!strictSelf && currentProfile?.role === "admin") return state.maintenance.slice();
+  return state.maintenance.filter(m => isMaintenanceOwnedByUser(m, currentAuthUser.uid));
+}
+
+function clearTransientFilterInputs() {
+  const dl = document.getElementById("knownMobileList");
+  if (dl) dl.innerHTML = "";
+  const f = document.getElementById("reportMobileFilter");
+  if (f) f.value = "";
+  const s = document.getElementById("reportMobileSelect");
+  if (s) s.value = "all";
+  const gs = document.getElementById("globalSearch");
+  if (gs) gs.value = "";
+}
+
 function startCloudSync(user, profile) {
   clearSubscriptions();
+  // Immediately purge any prior session/user state before attaching new listeners
+  state.assets = [];
+  state.maintenance = [];
+  state.reportEntries = [];
+  state.users = [];
+  state.activityLogs = [];
+  clearTransientFilterInputs();
+  renderAll();
 
   // Executive Overview: Admin-inputted official figures readable by ALL active users
   unsubscribers.push(onSnapshot(collection(db, "executiveOverview"), snap => {
@@ -618,38 +679,44 @@ function startCloudSync(user, profile) {
       renderAdminPanel();
     }, err => toast("Audit log sync error: " + err.message)));
   } else {
-    // Non-Admin Users: strictly isolated to their own ownerUid / createdByUid / linked mobileNo
+    // Non-Admin Users: strictly isolated to their own ownerUid / unowned createdByUid / unowned linked mobileNo
     const userMobile = String(profile.mobileNo || "").trim();
     const assetQueries = [
       query(collection(db, "assets"), where("ownerUid", "==", user.uid)),
-      query(collection(db, "assets"), where("createdByUid", "==", user.uid))
+      query(collection(db, "assets"), where("ownerUid", "==", ""), where("createdByUid", "==", user.uid))
     ];
     if (userMobile) {
-      assetQueries.push(query(collection(db, "assets"), where("mobileNo", "==", userMobile)));
+      assetQueries.push(query(collection(db, "assets"), where("ownerUid", "==", ""), where("mobileNo", "==", userMobile)));
     }
     subscribeScopedCollection(assetQueries, rows => {
-      state.assets = rows.sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
+      state.assets = rows
+        .filter(r => isOwnedByUser(r, user.uid, userMobile))
+        .sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
       renderAll();
     }, err => toast("Asset sync warning: " + err.message));
 
     const maintQueries = [
       query(collection(db, "maintenance"), where("ownerUid", "==", user.uid)),
-      query(collection(db, "maintenance"), where("createdByUid", "==", user.uid))
+      query(collection(db, "maintenance"), where("ownerUid", "==", ""), where("createdByUid", "==", user.uid))
     ];
     subscribeScopedCollection(maintQueries, rows => {
-      state.maintenance = rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      state.maintenance = rows
+        .filter(r => isMaintenanceOwnedByUser(r, user.uid))
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)));
       renderAll();
     }, err => toast("Maint sync warning: " + err.message));
 
     const reportQueries = [
       query(collection(db, "reportEntries"), where("ownerUid", "==", user.uid)),
-      query(collection(db, "reportEntries"), where("createdByUid", "==", user.uid))
+      query(collection(db, "reportEntries"), where("ownerUid", "==", ""), where("createdByUid", "==", user.uid))
     ];
     if (userMobile) {
-      reportQueries.push(query(collection(db, "reportEntries"), where("mobileNo", "==", userMobile)));
+      reportQueries.push(query(collection(db, "reportEntries"), where("ownerUid", "==", ""), where("mobileNo", "==", userMobile)));
     }
     subscribeScopedCollection(reportQueries, rows => {
-      state.reportEntries = rows.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+      state.reportEntries = rows
+        .filter(r => isOwnedByUser(r, user.uid, userMobile))
+        .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
       renderAll();
     }, err => toast("Report sync warning: " + err.message));
 
@@ -685,11 +752,14 @@ function enterAppShell(user, profile) {
   document.querySelectorAll(".nav-sub-btn").forEach(b => b.classList.toggle("active", b.dataset.report === currentReportType));
   document.querySelectorAll(".report-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.reportTab === currentReportType));
   applyLanguage();
+  updateSidebarProfileBadge(profile);
   syncAdminVisibilityElements(profile.role === "admin");
   const nextSyncKey = user.uid + ":" + profile.role + ":" + (profile.mobileNo || "");
   if (activeSyncKey !== nextSyncKey) {
     activeSyncKey = nextSyncKey;
     startCloudSync(user, profile);
+  } else {
+    renderUserDashboard();
   }
 }
 
@@ -707,6 +777,7 @@ function exitToAuthGate(errorMsg = "") {
   updateAdminLockUI();
   syncAdminVisibilityElements(false);
   state = { assets: [], maintenance: [], users: [], activityLogs: [], reportEntries: [], executiveOverview: [] };
+  clearTransientFilterInputs();
   document.getElementById("appShell").hidden = true;
   document.getElementById("authGate").hidden = false;
   if (errorMsg) showGateError("loginError", errorMsg);
@@ -884,15 +955,17 @@ function getRowEffectiveUsd(item) {
   return 0;
 }
 
-function getUnifiedAssets() {
-  const fromAssets = state.assets.map(a => ({
+function getUnifiedAssets(strictSelf = false) {
+  const scopedAssets = getUserScopedAssets(strictSelf);
+  const scopedReports = getUserScopedReportEntries(strictSelf);
+  const fromAssets = scopedAssets.map(a => ({
     ...a,
     cost: getRowEffectiveUsd(a),
     amountBdt: Number(a.amountBdt || 0),
     _source: "assets"
   }));
-  const extraInvestors = state.reportEntries
-    .filter(r => r.reportType === "investment" && !state.assets.some(a => a.id === r.id || "rep_" + a.id === r.id))
+  const extraInvestors = scopedReports
+    .filter(r => r.reportType === "investment" && !scopedAssets.some(a => a.id === r.id || "rep_" + a.id === r.id))
     .map(r => ({
       id: r.id,
       tag: r.reference || ("INV-" + String(r.id).slice(-4).toUpperCase()),
@@ -1238,11 +1311,13 @@ function renderDashboard() {
     </div>`).join("") || "<p>No monthly Executive Overview published yet.</p>";
 
   // Split Card 2: Strictly Scoped Personal Summary (or Admin total portfolio summary)
-  const myUnified = getUnifiedAssets();
+  const isAdminView = currentProfile?.role === "admin";
+  const myUnified = getUnifiedAssets(!isAdminView);
+  const myReports = getUserScopedReportEntries(!isAdminView);
   const myBdt = myUnified.reduce((s, a) => s + Number(a.amountBdt || 0), 0);
   const myUsd = myUnified.reduce((s, a) => s + getRowEffectiveUsd(a), 0);
-  const mySumType = t => state.reportEntries.filter(x => x.reportType === t).reduce((s, x) => s + Number(x.amount || 0), 0);
-  const scopeLabel = currentProfile?.role === "admin"
+  const mySumType = t => myReports.filter(x => x.reportType === t).reduce((s, x) => s + Number(x.amount || 0), 0);
+  const scopeLabel = isAdminView
     ? "All Portfolio Records (Admin View)"
     : ("Mobile PK: " + (currentProfile?.mobileNo || "Account UID"));
 
@@ -1433,9 +1508,11 @@ function renderInventory() {
 }
 
 function renderMaintenance() {
-  const scheduled = state.maintenance.filter(m => m.status === "Scheduled").length;
-  const active = state.maintenance.filter(m => m.status === "In Progress").length;
-  const spend = state.maintenance.reduce((s, m) => s + Number(m.cost || 0), 0);
+  const scopedMaint = getUserScopedMaintenance();
+  const scopedAssets = getUserScopedAssets();
+  const scheduled = scopedMaint.filter(m => m.status === "Scheduled").length;
+  const active = scopedMaint.filter(m => m.status === "In Progress").length;
+  const spend = scopedMaint.reduce((s, m) => s + Number(m.cost || 0), 0);
 
   document.getElementById("maintKpiGrid").innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Scheduled Checks</div><div class="kpi-value" style="color:#0284c7;">${scheduled}</div></div>
@@ -1445,8 +1522,8 @@ function renderMaintenance() {
 
   document.getElementById("maintTableWrap").innerHTML = `<div class="table-scroll"><table>
     <thead><tr><th>Asset</th><th>Service</th><th>Date</th><th>Cost</th><th>Status</th><th>Notes</th><th>Action</th></tr></thead>
-    <tbody>${state.maintenance.map(m => {
-      const a = state.assets.find(x => x.id === m.assetId);
+    <tbody>${scopedMaint.map(m => {
+      const a = scopedAssets.find(x => x.id === m.assetId);
       return `<tr>
         <td><strong>${esc(a ? a.name : "Removed")}</strong></td>
         <td>${esc(m.type)}</td><td>${esc(m.date)}</td><td>${fmtMoney(m.cost)}</td>
@@ -1702,19 +1779,25 @@ function renderAdminPanel() {
   }
 
   document.getElementById("adminUsersTableWrap").innerHTML = `<div class="table-scroll"><table>
-    <thead><tr><th>Name</th><th>Email</th><th>Linked Mobile (PK)</th><th>Role</th><th>Status</th><th>Last Login</th><th>Added</th><th>Edited</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Name</th><th>Email</th><th>Mobile No</th><th>Invested Amount</th><th>Working As</th><th>Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr></thead>
     <tbody>${state.users.map(u => {
       const isSelf = u.uid === currentAuthUser?.uid;
+      const effMob = getEffectiveProfileMobile(u);
+      const mobNote = u.mobileNo ? "PK" : (u.profileMobileNo ? "Contact" : "");
+      const linkedInv = getUserLinkedInvestmentTotals(u);
+      const dispBdt = getEffectiveProfileInvestedBdt(u, linkedInv.bdt);
+      const workLabel = formatWorkingAs(u);
       return `<tr>
         <td><strong>${esc(u.displayName)}</strong></td>
         <td>${esc(u.email)}</td>
-        <td><strong>${esc(u.mobileNo || "Unlinked")}</strong></td>
+        <td><strong>${esc(effMob || "Unlinked")}</strong>${mobNote ? `<div style="font-size:10.5px;color:#0284c7;">${mobNote}</div>` : ""}</td>
+        <td><strong style="color:#92400e;">${fmtBdt(dispBdt)}</strong></td>
+        <td><span class="pill-tag">${esc(workLabel)}</span></td>
         <td><span class="pill-tag">${esc(u.role).toUpperCase()}</span></td>
         <td><span class="status-chip ${u.status === "active" ? "st-active" : "st-retired"}">${esc(u.status)}</span></td>
         <td>${esc(fmtTime(u.lastLoginAt))}</td>
-        <td>${u.assetsCreated || 0}</td>
-        <td>${u.assetsUpdated || 0}</td>
         <td><div class="action-row">
+          <button class="mini-btn" onclick="openUserProfileModal('${esc(u.uid)}')">Profile</button>
           <button class="mini-btn" onclick="linkUserMobile('${esc(u.uid)}')">Link Mobile</button>
           ${isSelf ? "<span style='color:#64748b;font-size:12px;'>You (Admin)</span>" : `
             <button class="mini-btn" onclick="toggleUserStatus('${esc(u.uid)}','${u.status === "active" ? "disabled" : "active"}')">${u.status === "active" ? "Disable" : "Activate"}</button>
@@ -1942,8 +2025,10 @@ function openAddAsset() {
   document.getElementById("assetDate").value = new Date().toISOString().slice(0, 10);
   document.getElementById("assetLife").value = "5";
   const mobEl = document.getElementById("assetMobileNo");
-  if (mobEl && currentProfile?.role !== "admin" && currentProfile?.mobileNo) {
-    mobEl.value = currentProfile.mobileNo;
+  if (mobEl) {
+    const lockOwnMobile = currentProfile?.role !== "admin" && Boolean(String(currentProfile?.mobileNo || "").trim());
+    mobEl.readOnly = lockOwnMobile;
+    if (lockOwnMobile) mobEl.value = currentProfile.mobileNo;
   }
   document.getElementById("assetModal").hidden = false;
 }
@@ -2029,6 +2114,25 @@ document.querySelectorAll(".user-dash-report-btn").forEach(btn => {
   });
 });
 document.getElementById("userDashExecMonthSelect")?.addEventListener("change", renderUserDashboard);
+document.getElementById("navUserProfileBtn")?.addEventListener("click", () => {
+  switchView("user-dashboard");
+  openUserProfileModal();
+});
+document.getElementById("btnOpenUserProfile")?.addEventListener("click", () => openUserProfileModal());
+document.getElementById("btnOpenFaqSidebar")?.addEventListener("click", () => {
+  closeDrawer();
+  const m = document.getElementById("faqModal");
+  if (m) m.hidden = false;
+});
+document.getElementById("btnOpenFaqAuth")?.addEventListener("click", () => {
+  const m = document.getElementById("faqModal");
+  if (m) m.hidden = false;
+});
+document.getElementById("profInvestedAmountBdt")?.addEventListener("input", updateProfileInvestedHint);
+document.querySelectorAll('input[name="profWorkingAs"]').forEach(radio => {
+  radio.addEventListener("change", syncWorkingAsOtherVisibility);
+});
+document.getElementById("userProfileForm")?.addEventListener("submit", handleUserProfileSubmit);
 
 document.getElementById("btnModeTable").addEventListener("click", () => { inventoryMode = "table"; renderInventory(); });
 document.getElementById("btnModeCards").addEventListener("click", () => { inventoryMode = "cards"; renderInventory(); });
@@ -2287,6 +2391,10 @@ document.getElementById("adminAddUserForm").addEventListener("submit", async e =
   const password = document.getElementById("newUserPassword").value;
   const role = document.getElementById("newUserRole").value;
   const mobileNo = (document.getElementById("newUserMobileNo")?.value || "").trim().slice(0, 24);
+  const rawInvBdt = Number(document.getElementById("newUserInvestedAmountBdt")?.value || 0);
+  const investedAmountBdt = Number.isFinite(rawInvBdt) && rawInvBdt > 0 ? Math.round(rawInvBdt * 100) / 100 : 0;
+  const workingAsRaw = (document.getElementById("newUserWorkingAs")?.value || "Investor").trim();
+  const workingAs = WORKING_AS_OPTIONS.includes(workingAsRaw) ? workingAsRaw : "Investor";
   const btn = document.getElementById("btnCreateUser");
   btn.disabled = true;
   try {
@@ -2303,13 +2411,17 @@ document.getElementById("adminAddUserForm").addEventListener("submit", async e =
       role,
       status: "active",
       mobileNo,
+      profileMobileNo: mobileNo,
+      investedAmountBdt,
+      workingAs,
+      workingAsOther: "",
       assetsCreated: 0,
       assetsUpdated: 0,
       ticketsLogged: 0,
       createdAt: serverTimestamp(),
       createdBy: currentAuthUser.uid
     });
-    await logActivity("USER_ADD", "users", newUid, `Created ${role} user ${displayName} (${email})${mobileNo ? " PK:" + mobileNo : ""}`);
+    await logActivity("USER_ADD", "users", newUid, `Created ${role} user ${displayName} (${email}) [${workingAs}]${mobileNo ? " PK:" + mobileNo : ""}`);
     document.getElementById("adminAddUserForm").reset();
     toast("User created & authorized: " + email);
   } catch (err) {
@@ -2330,7 +2442,7 @@ document.getElementById("btnSeedSampleAssets").addEventListener("click", async (
 
 document.getElementById("btnExportCsv")?.addEventListener("click", () => {
   const rows = [["Tag", "Name", "Category", "Status", "Cost", "Date", "Location", "Custodian", "Notes"]];
-  state.assets.forEach(a => rows.push([a.tag, a.name, a.category, a.status, a.cost, a.date, a.location, a.custodian, a.notes || ""]));
+  getUserScopedAssets().forEach(a => rows.push([a.tag, a.name, a.category, a.status, a.cost, a.date, a.location, a.custodian, a.notes || ""]));
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
   const blob = new Blob([csv], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
@@ -2340,11 +2452,12 @@ document.getElementById("btnExportCsv")?.addEventListener("click", () => {
 });
 
 document.getElementById("btnExportUserReport").addEventListener("click", () => {
+  if (currentProfile?.role !== "admin") return;
   const rows = [
     ["USER SUMMARY"],
-    ["Name", "Email", "Role", "Status", "Last Login", "Assets Added", "Assets Edited", "Tickets Logged"]
+    ["Name", "Email", "Mobile No", "Invested Amount (BDT)", "Working As", "Role", "Status", "Last Login", "Assets Added", "Assets Edited", "Tickets Logged"]
   ];
-  state.users.forEach(u => rows.push([u.displayName, u.email, u.role, u.status, fmtTime(u.lastLoginAt), u.assetsCreated || 0, u.assetsUpdated || 0, u.ticketsLogged || 0]));
+  state.users.forEach(u => rows.push([u.displayName, u.email, getEffectiveProfileMobile(u), Number(u.investedAmountBdt || 0), formatWorkingAs(u), u.role, u.status, fmtTime(u.lastLoginAt), u.assetsCreated || 0, u.assetsUpdated || 0, u.ticketsLogged || 0]));
   rows.push([], ["ACTIVITY AUDIT LOG"], ["Time", "User", "Email", "Role", "Action", "Target", "Details"]);
   state.activityLogs.forEach(l => rows.push([fmtTime(l.createdAt), l.actorName, l.actorEmail, l.actorRole, l.action, `${l.entityType} ${l.entityId}`, l.details]));
   const csv = rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -2356,7 +2469,11 @@ document.getElementById("btnExportUserReport").addEventListener("click", () => {
 });
 
 document.getElementById("btnDownloadJson").addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify({ assets: state.assets, maintenance: state.maintenance, reportEntries: state.reportEntries }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({
+    assets: getUserScopedAssets(),
+    maintenance: getUserScopedMaintenance(),
+    reportEntries: getUserScopedReportEntries()
+  }, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   Object.assign(document.createElement("a"), { href: url, download: "gold-and-rupa-cloud-backup.json" }).click();
   URL.revokeObjectURL(url);
@@ -2379,10 +2496,12 @@ function normalizeMobile(m) {
 function findInvestorByMobile(mobileNo) {
   const norm = normalizeMobile(mobileNo);
   if (!norm) return null;
+  const scopedReports = getUserScopedReportEntries();
+  const scopedAssets = getUserScopedAssets();
   return (
-    state.reportEntries.find(r => r.reportType === "investment" && normalizeMobile(r.mobileNo) === norm) ||
-    state.reportEntries.find(r => normalizeMobile(r.mobileNo) === norm) ||
-    state.assets.find(a => normalizeMobile(a.mobileNo || a.custodian) === norm) ||
+    scopedReports.find(r => r.reportType === "investment" && normalizeMobile(r.mobileNo) === norm) ||
+    scopedReports.find(r => normalizeMobile(r.mobileNo) === norm) ||
+    scopedAssets.find(a => normalizeMobile(a.mobileNo || a.custodian) === norm) ||
     null
   );
 }
@@ -2391,7 +2510,7 @@ function syncKnownMobileDatalist() {
   const dl = document.getElementById("knownMobileList");
   if (!dl) return;
   const map = new Map();
-  [...state.reportEntries, ...state.assets].forEach(item => {
+  [...getUserScopedReportEntries(), ...getUserScopedAssets()].forEach(item => {
     const m = (item.mobileNo || "").trim();
     if (!m || m.length < 6) return;
     if (!map.has(m)) {
@@ -2428,10 +2547,12 @@ window.openReportsForMobile = mobileNo => {
 };
 
 function getFilteredReportEntries() {
+  const scoped = getUserScopedReportEntries();
+  if (currentProfile?.role !== "admin") return scoped;
   const typed = (document.getElementById("reportMobileFilter")?.value || "").trim().toLowerCase();
   const cleanTyped = normalizeMobile(typed);
   const picked = document.getElementById("reportMobileSelect")?.value || "all";
-  return state.reportEntries.filter(r => {
+  return scoped.filter(r => {
     const m = (r.mobileNo || "").toLowerCase();
     const cleanM = normalizeMobile(r.mobileNo);
     const matchTyped = !typed || m.includes(typed) || (cleanTyped && cleanM.includes(cleanTyped));
@@ -2448,12 +2569,20 @@ function renderReports() {
   document.querySelectorAll(".nav-sub-btn").forEach(b => b.classList.toggle("active", b.dataset.report === currentReportType));
   syncKnownMobileDatalist();
 
-  // Populate Quick Select Mobile No dropdown (Primary Key list)
+  const isAdmin = currentProfile?.role === "admin";
+  const filterInputGroup = document.getElementById("reportMobileFilter")?.closest(".filter-group");
+  const selectGroup = document.getElementById("reportMobileSelect")?.closest(".filter-group");
+  if (filterInputGroup) filterInputGroup.hidden = !isAdmin;
+  if (selectGroup) selectGroup.hidden = !isAdmin;
+
+  // Populate Quick Select Mobile No dropdown (Primary Key list - Admin only)
   const select = document.getElementById("reportMobileSelect");
   const prevVal = select.value || "all";
+  const scopedReports = getUserScopedReportEntries();
+  const scopedAssets = getUserScopedAssets();
   const allMobiles = [
-    ...state.reportEntries.map(r => (r.mobileNo || "").trim()),
-    ...state.assets.map(a => (a.mobileNo || "").trim())
+    ...scopedReports.map(r => (r.mobileNo || "").trim()),
+    ...scopedAssets.map(a => (a.mobileNo || "").trim())
   ].filter(m => m.length >= 6);
   const uniqueMobiles = [...new Set(allMobiles)].sort();
   select.innerHTML = `<option value="all">All Mobile Numbers (${uniqueMobiles.length})</option>` +
@@ -2630,13 +2759,16 @@ function openReportModal(presetType) {
   document.getElementById("repType").value = presetType || currentReportType;
   document.getElementById("repDate").value = new Date().toISOString().slice(0, 10);
   document.getElementById("repMonth").value = new Date().toISOString().slice(0, 7);
+  const repMobEl = document.getElementById("repMobileNo");
+  const lockOwnMobile = currentProfile?.role !== "admin" && Boolean(String(currentProfile?.mobileNo || "").trim());
+  if (repMobEl) repMobEl.readOnly = lockOwnMobile;
   const activeMobile = document.getElementById("reportMobileSelect")?.value;
-  if (activeMobile && activeMobile !== "all") {
-    document.getElementById("repMobileNo").value = activeMobile;
-    autofillReportByMobile(activeMobile);
-  } else if (currentProfile?.role !== "admin" && currentProfile?.mobileNo) {
-    document.getElementById("repMobileNo").value = currentProfile.mobileNo;
+  if (lockOwnMobile) {
+    repMobEl.value = currentProfile.mobileNo;
     autofillReportByMobile(currentProfile.mobileNo);
+  } else if (activeMobile && activeMobile !== "all") {
+    repMobEl.value = activeMobile;
+    autofillReportByMobile(activeMobile);
   }
   document.getElementById("reportModal").hidden = false;
 }
@@ -2878,7 +3010,7 @@ function renderInvestorEntries() {
   }
   const wrap = document.getElementById("investorTableWrap");
   if (!wrap) return;
-  const rows = state.reportEntries.filter(r => r.reportType === "investment");
+  const rows = getUserScopedReportEntries().filter(r => r.reportType === "investment");
   if (!rows.length) {
     wrap.innerHTML = `<p style="text-align:center;padding:20px;color:#64748b;">No investor entries recorded yet. Submit the form above to add one.</p>`;
     return;
@@ -2923,10 +3055,16 @@ function resetInvestorFormEditState() {
   if (subBtn) subBtn.textContent = "Submit Investor Entry";
   const cancelBtn = document.getElementById("btnInvestorCancelEdit");
   if (cancelBtn) cancelBtn.hidden = true;
+  const invMob = document.getElementById("invMobileNo");
+  if (invMob) {
+    const lockOwnMobile = currentProfile?.role !== "admin" && Boolean(String(currentProfile?.mobileNo || "").trim());
+    invMob.readOnly = lockOwnMobile;
+    if (lockOwnMobile) invMob.value = currentProfile.mobileNo;
+  }
 }
 
 window.editInvestorEntry = id => {
-  const r = state.reportEntries.find(x => x.id === id);
+  const r = getUserScopedReportEntries().find(x => x.id === id);
   if (!r) return;
   const bdtVal = Number(r.amountBdt ?? 0);
   const usdVal = Number(r.amountUsd ?? r.amount ?? 0);
@@ -3337,23 +3475,305 @@ document.getElementById("execOverviewForm")?.addEventListener("submit", async e 
   }
 });
 
-function getUserScopedReportEntries() {
-  if (!currentAuthUser) return [];
-  const uid = currentAuthUser.uid;
-  const userMob = normalizeMobile(currentProfile?.mobileNo || "");
-  if (currentProfile?.role === "admin") return state.reportEntries.slice();
-  return state.reportEntries.filter(r =>
-    r.ownerUid === uid ||
-    r.createdByUid === uid ||
-    (userMob && normalizeMobile(r.mobileNo || "") === userMob)
+const WORKING_AS_OPTIONS = ["Investor", "Online Partner", "MASSBD Affiliate", "Others"];
+
+function formatWorkingAs(profile) {
+  const val = String(profile?.workingAs || "").trim();
+  if (!val) return "Not Set";
+  if (val === "Others") {
+    const extra = String(profile?.workingAsOther || "").trim();
+    return extra ? `Others (${extra})` : "Others";
+  }
+  return val;
+}
+
+function getEffectiveProfileMobile(profile) {
+  return String(profile?.mobileNo || profile?.profileMobileNo || "").trim();
+}
+
+function getUserLinkedInvestmentTotals(targetProfile) {
+  if (!targetProfile?.uid) return { bdt: 0, usd: 0 };
+  const uid = targetProfile.uid;
+  const userMob = targetProfile.mobileNo || "";
+  const repRows = state.reportEntries.filter(r =>
+    r.reportType === "investment" && isOwnedByUser(r, uid, userMob)
   );
+  const extraAssetRows = state.assets.filter(a =>
+    isOwnedByUser(a, uid, userMob) && !repRows.some(r => r.id === a.id || r.id === "rep_" + a.id)
+  );
+  return [...repRows, ...extraAssetRows].reduce((acc, r) => {
+    const vals = getBdtAndUsdForRecord(r);
+    acc.bdt += vals.bdt;
+    acc.usd += vals.usd;
+    return acc;
+  }, { bdt: 0, usd: 0 });
+}
+
+function getEffectiveProfileInvestedBdt(profile, liveBdt = 0) {
+  const saved = Number(profile?.investedAmountBdt || 0);
+  if (Number.isFinite(saved) && saved > 0) return saved;
+  return Number.isFinite(liveBdt) && liveBdt > 0 ? liveBdt : 0;
+}
+
+function updateSidebarProfileBadge(profile) {
+  const badge = document.getElementById("sidebarWorkingAsBadge");
+  if (!badge) return;
+  const w = String(profile?.workingAs || "").trim();
+  if (!w) {
+    badge.hidden = true;
+    return;
+  }
+  const shortMap = {
+    "Investor": "INVESTOR",
+    "Online Partner": "PARTNER",
+    "MASSBD Affiliate": "AFFILIATE",
+    "Others": "OTHERS"
+  };
+  badge.textContent = shortMap[w] || w.toUpperCase();
+  badge.hidden = false;
+}
+
+function updateProfileInvestedHint() {
+  const hint = document.getElementById("profInvestedUsdHint");
+  const input = document.getElementById("profInvestedAmountBdt");
+  if (!hint || !input) return;
+  const rate = getActiveExchangeRate();
+  const bdt = Math.max(0, Number(input.value || 0));
+  const usd = rate > 0 ? bdt / rate : 0;
+  hint.textContent = bdt > 0 ? `(${fmtUsdPrecise(usd)} @ ৳${rate})` : `(@ ৳${rate}/$)`;
+}
+
+function syncWorkingAsOtherVisibility() {
+  const wrap = document.getElementById("profWorkingAsOtherWrap");
+  if (!wrap) return;
+  const checked = document.querySelector('input[name="profWorkingAs"]:checked');
+  wrap.hidden = !(checked && checked.value === "Others");
+}
+
+function openUserProfileModal(targetUid = null) {
+  if (!currentAuthUser || !currentProfile) return;
+  const isAdmin = currentProfile.role === "admin";
+  const resolvedUid = (targetUid && isAdmin) ? targetUid : currentAuthUser.uid;
+  const target = (resolvedUid === currentAuthUser.uid)
+    ? currentProfile
+    : (state.users.find(u => u.uid === resolvedUid) || currentProfile);
+
+  const modal = document.getElementById("userProfileModal");
+  if (!modal) return;
+
+  const titleEl = document.getElementById("userProfileModalTitle");
+  if (titleEl) {
+    titleEl.textContent = resolvedUid === currentAuthUser.uid
+      ? "My User Profile"
+      : `Edit User Profile — ${target.displayName || target.email}`;
+  }
+
+  const rate = getActiveExchangeRate();
+  const liveInv = getUserLinkedInvestmentTotals(target);
+  const liveBox = document.getElementById("userProfileLiveSummary");
+  if (liveBox) {
+    liveBox.innerHTML = `
+      <div>
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.04em;color:#0284c7;">ACCOUNT &amp; VERIFIED INVESTMENT</div>
+        <div><strong>${esc(target.email || "—")}</strong> &bull; <span class="pill-tag">${esc((target.role || "staff").toUpperCase())}</span></div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:11px;color:#64748b;font-weight:700;">Linked Investment Report Total</div>
+        <strong style="color:#92400e;font-size:14px;">${fmtBdt(liveInv.bdt)}</strong>
+        <span style="font-size:12px;color:#0284c7;font-weight:700;"> (${fmtUsdPrecise(liveInv.usd)})</span>
+      </div>
+    `;
+  }
+
+  document.getElementById("profTargetUid").value = target.uid;
+  document.getElementById("profName").value = target.displayName || "";
+
+  const mobInput = document.getElementById("profMobileNo");
+  const mobHint = document.getElementById("profMobileHint");
+  const hasAdminPk = Boolean(String(target.mobileNo || "").trim());
+  if (isAdmin) {
+    mobInput.readOnly = false;
+    mobInput.value = getEffectiveProfileMobile(target);
+    if (mobHint) mobHint.textContent = "(Admin PK)";
+  } else if (hasAdminPk) {
+    mobInput.readOnly = true;
+    mobInput.value = target.mobileNo;
+    if (mobHint) mobHint.textContent = "(Verified PK)";
+  } else {
+    mobInput.readOnly = false;
+    mobInput.value = target.profileMobileNo || "";
+    if (mobHint) mobHint.textContent = "(Contact No)";
+  }
+
+  const dispBdt = getEffectiveProfileInvestedBdt(target, liveInv.bdt);
+  document.getElementById("profInvestedAmountBdt").value = dispBdt > 0 ? dispBdt : "";
+  updateProfileInvestedHint();
+
+  const chosenWork = WORKING_AS_OPTIONS.includes(target.workingAs) ? target.workingAs : "Investor";
+  document.querySelectorAll('input[name="profWorkingAs"]').forEach(r => {
+    r.checked = r.value === chosenWork;
+  });
+  document.getElementById("profWorkingAsOther").value = target.workingAsOther || "";
+  syncWorkingAsOtherVisibility();
+
+  modal.hidden = false;
+}
+window.openUserProfileModal = openUserProfileModal;
+
+async function handleUserProfileSubmit(e) {
+  e.preventDefault();
+  if (!currentAuthUser || !currentProfile) return;
+  const isAdmin = currentProfile.role === "admin";
+  const targetUid = (document.getElementById("profTargetUid").value || currentAuthUser.uid).trim();
+  if (!isAdmin && targetUid !== currentAuthUser.uid) {
+    toast("Unauthorized profile edit");
+    return;
+  }
+
+  const target = (targetUid === currentAuthUser.uid)
+    ? currentProfile
+    : (state.users.find(u => u.uid === targetUid) || currentProfile);
+
+  const displayName = (document.getElementById("profName").value || "").trim().slice(0, 120);
+  if (!displayName) {
+    toast("Please enter your Name");
+    return;
+  }
+
+  const mobileVal = (document.getElementById("profMobileNo").value || "").trim().slice(0, 24);
+  const rawInv = Number(document.getElementById("profInvestedAmountBdt").value || 0);
+  const investedAmountBdt = Number.isFinite(rawInv) && rawInv >= 0
+    ? Math.min(100000000000, Math.round(rawInv * 100) / 100)
+    : 0;
+
+  const checkedRadio = document.querySelector('input[name="profWorkingAs"]:checked');
+  const workingAs = checkedRadio && WORKING_AS_OPTIONS.includes(checkedRadio.value)
+    ? checkedRadio.value
+    : "Investor";
+  const workingAsOther = workingAs === "Others"
+    ? (document.getElementById("profWorkingAsOther").value || "").trim().slice(0, 80)
+    : "";
+
+  const payload = {
+    displayName,
+    investedAmountBdt,
+    workingAs,
+    workingAsOther,
+    updatedAt: serverTimestamp(),
+    updatedBy: currentAuthUser.uid
+  };
+
+  if (isAdmin) {
+    payload.mobileNo = mobileVal;
+    payload.profileMobileNo = mobileVal;
+  } else if (!String(target?.mobileNo || "").trim()) {
+    payload.profileMobileNo = mobileVal;
+  }
+
+  const btn = document.getElementById("btnSaveUserProfile");
+  if (btn) btn.disabled = true;
+  try {
+    await updateDoc(doc(db, "users", targetUid), payload);
+    if (targetUid === currentAuthUser.uid) {
+      currentProfile = {
+        ...currentProfile,
+        displayName,
+        investedAmountBdt,
+        workingAs,
+        workingAsOther,
+        ...(isAdmin ? { mobileNo: mobileVal, profileMobileNo: mobileVal } : (!String(target?.mobileNo || "").trim() ? { profileMobileNo: mobileVal } : {}))
+      };
+      saveCachedProfile(currentProfile);
+      document.getElementById("sidebarUserName").textContent = currentProfile.displayName || currentProfile.email;
+      updateSidebarProfileBadge(currentProfile);
+      renderUserDashboard();
+    }
+    await logActivity("PROFILE_UPDATE", "users", targetUid, `Updated profile: ${displayName} | Working As: ${workingAs}${workingAsOther ? " (" + workingAsOther + ")" : ""} | Invested BDT: ${investedAmountBdt}`);
+    document.getElementById("userProfileModal").hidden = true;
+    toast(currentLang === "bn" ? "প্রোফাইল সফলভাবে সংরক্ষিত হয়েছে" : "Profile saved to cloud");
+  } catch (err) {
+    toast("Profile save error: " + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function getUserScopedReportEntries(strictSelf = false) {
+  if (!currentAuthUser) return [];
+  if (!strictSelf && currentProfile?.role === "admin") return state.reportEntries.slice();
+  return state.reportEntries.filter(r => isOwnedByUser(r, currentAuthUser.uid, currentProfile?.mobileNo || ""));
+}
+
+function renderPersonalTrendChart(container, ownEntries, ownAssets) {
+  if (!container) return;
+  const monthMap = new Map();
+  const addPoint = (rawDate, type, bdt) => {
+    const key = String(rawDate || "").slice(0, 7);
+    const mKey = /^\d{4}-\d{2}$/.test(key) ? key : "Current";
+    if (!monthMap.has(mKey)) monthMap.set(mKey, { key: mKey, investment: 0, pnl: 0, payout: 0 });
+    const bucket = monthMap.get(mKey);
+    if (type === "investment") bucket.investment += Math.max(0, bdt);
+    else if (type === "pnl") bucket.pnl += bdt;
+    else bucket.payout += Math.max(0, bdt);
+  };
+  ownEntries.forEach(r => {
+    const vals = getBdtAndUsdForRecord(r);
+    addPoint(r.month || r.date, r.reportType, vals.bdt);
+  });
+  ownAssets
+    .filter(a => !ownEntries.some(r => r.id === a.id || r.id === "rep_" + a.id))
+    .forEach(a => {
+      const vals = getBdtAndUsdForRecord(a);
+      addPoint(a.date, "investment", vals.bdt);
+    });
+
+  const series = [...monthMap.values()].sort((a, b) => a.key.localeCompare(b.key)).slice(-12);
+  if (!series.length) {
+    container.innerHTML = `<p style="text-align:center;padding:34px 16px;color:#64748b;margin:0;">No personal monthly trend data yet. Your own monthly investments, profit, and payouts will chart here automatically.</p>`;
+    return;
+  }
+
+  const maxVal = Math.max(1, ...series.map(s => Math.max(s.investment, Math.abs(s.pnl), s.payout)));
+  const w = 540, h = 210, padL = 44, padR = 16, padT = 18, padB = 34;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const stepX = series.length > 1 ? plotW / (series.length - 1) : plotW / 2;
+  const xFor = i => (series.length > 1 ? padL + i * stepX : padL + plotW / 2);
+  const yFor = v => padT + plotH - (Math.max(0, v) / maxVal) * plotH;
+
+  const invPts = series.map((s, i) => `${xFor(i).toFixed(1)},${yFor(s.investment).toFixed(1)}`).join(" ");
+  const pnlPts = series.map((s, i) => `${xFor(i).toFixed(1)},${yFor(Math.max(0, s.pnl)).toFixed(1)}`).join(" ");
+  const payPts = series.map((s, i) => `${xFor(i).toFixed(1)},${yFor(s.payout).toFixed(1)}`).join(" ");
+
+  container.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" width="100%" height="210" aria-label="My Personal Monthly Trend">
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="#cbd5e1" stroke-width="1"/>
+      <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#cbd5e1" stroke-width="1"/>
+      ${series.length > 1 ? `<polyline fill="none" stroke="#0284c7" stroke-width="2.6" points="${invPts}"/>` : ""}
+      ${series.length > 1 ? `<polyline fill="none" stroke="#059669" stroke-width="2.2" points="${pnlPts}"/>` : ""}
+      ${series.length > 1 ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="4 3" points="${payPts}"/>` : ""}
+      ${series.map((s, i) => {
+        const cx = xFor(i);
+        return `
+          <circle cx="${cx}" cy="${yFor(s.investment)}" r="4" fill="#0284c7"><title>${esc(s.key)} Investment: ${fmtBdt(s.investment)}</title></circle>
+          <circle cx="${cx}" cy="${yFor(Math.max(0, s.pnl))}" r="3.5" fill="#059669"><title>${esc(s.key)} P&amp;L: ${fmtBdt(s.pnl)}</title></circle>
+          <circle cx="${cx}" cy="${yFor(s.payout)}" r="3.5" fill="#f59e0b"><title>${esc(s.key)} Payments/Dist/Dep: ${fmtBdt(s.payout)}</title></circle>
+          <text x="${cx}" y="${h - 10}" text-anchor="middle" font-size="10" fill="#475569">${esc(s.key)}</text>
+        `;
+      }).join("")}
+    </svg>
+    <div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;font-size:11.5px;font-weight:700;margin-top:6px;">
+      <span style="color:#0284c7;">&#9679; My Investment</span>
+      <span style="color:#059669;">&#9679; My Profit / Loss</span>
+      <span style="color:#f59e0b;">&#9679; My Payments / Dist / Deposit</span>
+    </div>
+  `;
 }
 
 function renderUserDashboard() {
   const section = document.getElementById("view-user-dashboard");
   if (!section) return;
 
-  const isAdminUser = currentProfile?.role === "admin";
   const greetEl = document.getElementById("userDashGreeting");
   const scopeMetaEl = document.getElementById("userDashScopeMeta");
   const scopeBadgeEl = document.getElementById("userDashScopeBadge");
@@ -3361,24 +3781,72 @@ function renderUserDashboard() {
     greetEl.textContent = `${currentProfile?.displayName || "Investor"} — USER DASHBOARD`;
   }
   if (scopeMetaEl) {
-    scopeMetaEl.textContent = isAdminUser
-      ? "Admin view inside User Dashboard: previewing scoped reports & company Executive Overview"
-      : "Showing strictly your own reports (linked by User Account / Mobile No PK) & Executive Overview";
+    scopeMetaEl.textContent = "Strictly private to your account — showing only your own profile, investments, assets, and reports";
   }
   if (scopeBadgeEl) {
     scopeBadgeEl.textContent = currentProfile?.mobileNo
-      ? `Mobile PK: ${currentProfile.mobileNo}`
-      : (isAdminUser ? "Admin Scope" : "UID Isolated");
+      ? `Own Data Only • PK: ${currentProfile.mobileNo}`
+      : "Own Data Only • UID Isolated";
+  }
+
+  updateSidebarProfileBadge(currentProfile);
+
+  const rate = getActiveExchangeRate();
+  // STRICTLY OWN DATA ONLY inside User Dashboard (for every user, including Admin previewing own dashboard)
+  const ownEntries = getUserScopedReportEntries(true);
+  const ownAssets = getUserScopedAssets(true);
+  const ownUnifiedAssets = getUnifiedAssets(true);
+  const extraInvAssets = ownAssets.filter(a => !ownEntries.some(r => r.id === a.id || r.id === "rep_" + a.id));
+
+  const sumUsd = t => {
+    const fromRep = ownEntries.filter(r => r.reportType === t).reduce((s, r) => s + getBdtAndUsdForRecord(r).usd, 0);
+    if (t === "investment") {
+      return fromRep + extraInvAssets.reduce((s, a) => s + getBdtAndUsdForRecord(a).usd, 0);
+    }
+    return fromRep;
+  };
+  const sumBdt = t => {
+    const fromRep = ownEntries.filter(r => r.reportType === t).reduce((s, r) => s + getBdtAndUsdForRecord(r).bdt, 0);
+    if (t === "investment") {
+      return fromRep + extraInvAssets.reduce((s, a) => s + getBdtAndUsdForRecord(a).bdt, 0);
+    }
+    return fromRep;
+  };
+
+  const profileStripEl = document.getElementById("userDashProfileSummary");
+  if (profileStripEl) {
+    const effMob = getEffectiveProfileMobile(currentProfile);
+    const liveInv = getUserLinkedInvestmentTotals(currentProfile);
+    const dispBdt = getEffectiveProfileInvestedBdt(currentProfile, liveInv.bdt);
+    const dispUsd = rate > 0 ? dispBdt / rate : 0;
+    const workLbl = formatWorkingAs(currentProfile);
+    profileStripEl.innerHTML = `
+      <div class="profile-strip-item">
+        <span class="profile-strip-label">Name</span>
+        <span class="profile-strip-value">${esc(currentProfile?.displayName || "Not Set")}</span>
+        <span class="profile-strip-sub">${esc(currentProfile?.email || "")}</span>
+      </div>
+      <div class="profile-strip-item">
+        <span class="profile-strip-label">Mobile No</span>
+        <span class="profile-strip-value">${esc(effMob || "Not Set")}</span>
+        <span class="profile-strip-sub">${currentProfile?.mobileNo ? "Verified PK" : (currentProfile?.profileMobileNo ? "Contact No" : "Tap Profile to add")}</span>
+      </div>
+      <div class="profile-strip-item">
+        <span class="profile-strip-label">Invested Amount</span>
+        <span class="profile-strip-value" style="color:#92400e;">${fmtBdt(dispBdt)}</span>
+        <span class="profile-strip-sub">${fmtUsdPrecise(dispUsd)} (@ &#2547;${rate})</span>
+      </div>
+      <div class="profile-strip-item">
+        <span class="profile-strip-label">Working As</span>
+        <span class="profile-strip-value">${esc(workLbl)}</span>
+        <span class="profile-strip-sub"><a href="#" onclick="event.preventDefault();openUserProfileModal();" style="color:inherit;text-decoration:underline;">Edit Profile &rarr;</a></span>
+      </div>
+    `;
   }
 
   document.querySelectorAll(".user-dash-report-btn").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.udReport === currentUserDashReportTab);
   });
-
-  const rate = getActiveExchangeRate();
-  const ownEntries = getUserScopedReportEntries();
-  const sumUsd = t => ownEntries.filter(r => r.reportType === t).reduce((s, r) => s + getBdtAndUsdForRecord(r).usd, 0);
-  const sumBdt = t => ownEntries.filter(r => r.reportType === t).reduce((s, r) => s + getBdtAndUsdForRecord(r).bdt, 0);
 
   const reportKpiEl = document.getElementById("userDashReportKpi");
   if (reportKpiEl) {
@@ -3425,36 +3893,34 @@ function renderUserDashboard() {
     }
   }
 
-  // Executive Overview section inside User Dashboard
-  const execList = state.executiveOverview.slice();
-  const monthSel = document.getElementById("userDashExecMonthSelect");
-  if (monthSel) {
-    const prev = monthSel.value || "latest";
-    monthSel.innerHTML = `<option value="latest">Latest Month (${execList.length})</option>` +
-      execList.slice().reverse().map(r => `<option value="${esc(r.id)}">${esc(r.monthName || r.monthKey)}</option>`).join("");
-    monthSel.value = prev === "latest" || execList.some(r => r.id === prev) ? prev : "latest";
+  const assetsHeading = document.getElementById("userDashAssetsHeading");
+  if (assetsHeading) {
+    assetsHeading.textContent = `My Personal Assets & Investments (${ownUnifiedAssets.length})`;
+  }
+  const assetsWrap = document.getElementById("userDashAssetsWrap");
+  if (assetsWrap) {
+    if (!ownUnifiedAssets.length) {
+      assetsWrap.innerHTML = `<p style="text-align:center;padding:20px;color:#64748b;">No personal assets or investment entries linked to your account yet.</p>`;
+    } else {
+      assetsWrap.innerHTML = `<div class="table-scroll"><table>
+        <thead><tr><th>Tag</th><th>Name</th><th>Category / Sector</th><th>Mobile No (PK)</th><th>BDT (&#2547;)</th><th>USD ($)</th><th>Status</th><th>Date</th></tr></thead>
+        <tbody>${ownUnifiedAssets.map(a => {
+          const vals = getBdtAndUsdForRecord(a);
+          return `<tr>
+            <td><span class="pill-tag">${esc(a.tag || "—")}</span></td>
+            <td><strong>${esc(a.name || "Entry")}</strong></td>
+            <td>${esc(a.category || "—")}</td>
+            <td><strong>${esc(a.mobileNo || "—")}</strong></td>
+            <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong></td>
+            <td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong></td>
+            <td><span class="status-chip ${statusClass(a.status)}">${esc(a.status || "Active")}</span></td>
+            <td>${esc(a.date || "—")}</td>
+          </tr>`;
+        }).join("")}</tbody></table></div>`;
+    }
   }
 
-  const pickedId = monthSel?.value || "latest";
-  const activeRec = execList.length
-    ? (pickedId === "latest" ? execList[execList.length - 1] : (execList.find(x => x.id === pickedId) || execList[execList.length - 1]))
-    : null;
-
-  const execHeadingEl = document.getElementById("userDashExecHeading");
-  const execMetaEl = document.getElementById("userDashExecMeta");
-  if (execHeadingEl) {
-    execHeadingEl.textContent = activeRec ? `${activeRec.monthName} — Executive Overview` : "Executive Overview (Awaiting Admin Input)";
-  }
-  if (execMetaEl) {
-    execMetaEl.textContent = activeRec
-      ? `Rate: 1 USD = ৳${Number(activeRec.rateUsdToBdt || BDT_TO_USD_RATE)}${activeRec.notes ? " • " + activeRec.notes : ""}`
-      : "Admin has not published monthly Executive Overview figures yet.";
-  }
-
-  const execKpiEl = document.getElementById("userDashExecKpi");
-  if (execKpiEl) execKpiEl.innerHTML = renderExecKpiCardsHtml(activeRec, execList);
-
-  renderExecTrajectoryChart(document.getElementById("userDashExecChartWrap"), execList.slice(-12), "userDashValTooltip");
+  renderPersonalTrendChart(document.getElementById("userDashPersonalTrendWrap"), ownEntries, ownAssets);
 
   const mixWrap = document.getElementById("userDashPersonalChartWrap");
   if (mixWrap) {
@@ -3479,7 +3945,7 @@ function renderUserDashboard() {
       <svg viewBox="0 0 150 150" width="155" height="155" aria-label="Personal Report Breakdown Donut">
         <circle cx="75" cy="75" r="${rad}" fill="none" stroke="#e2e8f0" stroke-width="20"/>
         ${rings}
-        <text x="75" y="71" text-anchor="middle" font-size="14" font-weight="800" fill="#0284c7">${ownEntries.length}</text>
+        <text x="75" y="71" text-anchor="middle" font-size="14" font-weight="800" fill="#0284c7">${ownEntries.length + extraInvAssets.length}</text>
         <text x="75" y="88" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">MY ENTRIES</text>
       </svg>
       <div class="legend-list">
@@ -3532,7 +3998,7 @@ function buildNotificationsList() {
     });
   });
 
-  state.assets.forEach(a => {
+  getUserScopedAssets().forEach(a => {
     const tsMs = getNotifTimestampMs(a.updatedAt || a.createdAt) || Date.parse(a.date || "") || 0;
     const vals = getBdtAndUsdForRecord(a);
     items.push({
