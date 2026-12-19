@@ -1090,6 +1090,16 @@ body.dark-theme svg text[fill="#475569"] {
   padding: 9px 12px;
   font-size: 16px;
 }
+@media (max-width: 480px) {
+  .auth-community-row {
+    flex-direction: column;
+  }
+  .auth-community-row .btn-join-telegram,
+  .auth-community-row .btn-join-whatsapp {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+}
 
 /* HOME PAGE TOP BAR QURAN VERSE BANNER */
 .topbar-quran-banner {
