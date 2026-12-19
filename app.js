@@ -1084,13 +1084,13 @@ function renderExecAdminHistory() {
   if (!wrap || currentProfile?.role !== "admin") return;
   const rows = state.executiveOverview.slice().reverse();
   if (!rows.length) {
-    wrap.innerHTML = `<p style="margin:0;color:#64748b;font-size:13px;">No monthly Executive Overview records saved yet. Enter your first month above.</p>`;
+    wrap.innerHTML = `<p style="margin:0;color:#64748b;font-size:17px;">No monthly Executive Overview records saved yet. Enter your first month above.</p>`;
     return;
   }
   wrap.innerHTML = `<div class="table-scroll"><table>
     <thead><tr><th>Month</th><th>Rate</th><th>Total Inv (BDT)</th><th>Total Inv (USD)</th><th>Actual Profit (BDT)</th><th>Risk Fund Saved</th><th>Actions</th></tr></thead>
     <tbody>${rows.map(r => `<tr>
-      <td><strong>${esc(r.monthName)}</strong><div style="font-size:11px;color:#64748b;">${esc(r.monthKey)}</div></td>
+      <td><strong>${esc(r.monthName)}</strong><div style="font-size:15px;color:#64748b;">${esc(r.monthKey)}</div></td>
       <td>&#2547;${Number(r.rateUsdToBdt || BDT_TO_USD_RATE)}</td>
       <td><strong>${fmtBdt(r.totalInvestmentBdt)}</strong></td>
       <td><strong style="color:#0284c7;">${fmtUsdPrecise(r.totalInvestmentUsd)}</strong></td>
@@ -1119,7 +1119,7 @@ function renderExecKpiCardsHtml(activeRec, execList) {
   return `
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Name of Month</span><span class="pill-tag">Month</span></div>
-      <div class="kpi-value" style="font-size:1.35rem;">${esc(activeRec?.monthName || "Not Set")}</div>
+      <div class="kpi-value" style="font-size:1.6rem;">${esc(activeRec?.monthName || "Not Set")}</div>
       <div class="kpi-foot">${execList.length} published month(s)</div>
     </div>
     <div class="kpi-card">
@@ -1186,7 +1186,7 @@ function renderExecTrajectoryChart(wrapEl, series, tooltipId) {
   const riskLine = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.yRisk.toFixed(1)}`).join(" ");
 
   wrapEl.innerHTML = `
-    <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;font-weight:700;margin-bottom:6px;color:#475569;">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:15.5px;font-weight:700;margin-bottom:6px;color:#475569;">
       <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:#38bdf8;display:inline-block;"></span>Investment (BDT)</span>
       <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:50%;background:#059669;display:inline-block;"></span>Actual Profit (BDT)</span>
       <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:2px;background:#f59e0b;display:inline-block;"></span>Risk Fund Saved (BDT)</span>
@@ -1302,11 +1302,11 @@ function renderDashboard() {
     <div class="compact-item" style="cursor:pointer;" onclick="selectExecMonth('${esc(m.id)}')">
       <div>
         <strong>${esc(m.monthName || m.monthKey)}</strong>
-        <div style="font-size:12px;color:#64748b;">Inv: ${fmtBdt(m.totalInvestmentBdt)} (${fmtUsdPrecise(m.totalInvestmentUsd)}) &bull; Rate: &#2547;${Number(m.rateUsdToBdt || BDT_TO_USD_RATE)}</div>
+        <div style="font-size:16px;color:#64748b;">Inv: ${fmtBdt(m.totalInvestmentBdt)} (${fmtUsdPrecise(m.totalInvestmentUsd)}) &bull; Rate: &#2547;${Number(m.rateUsdToBdt || BDT_TO_USD_RATE)}</div>
       </div>
       <div style="text-align:right;">
         <strong style="color:${Number(m.actualProfitBdt) >= 0 ? "#059669" : "#dc2626"};">${fmtBdt(m.actualProfitBdt)}</strong>
-        <div style="font-size:11.5px;color:#d97706;font-weight:700;">Risk: ${fmtBdt(m.totalRiskFundBdt)}</div>
+        <div style="font-size:15.5px;color:#d97706;font-weight:700;">Risk: ${fmtBdt(m.totalRiskFundBdt)}</div>
       </div>
     </div>`).join("") || "<p>No monthly Executive Overview published yet.</p>";
 
@@ -1323,16 +1323,16 @@ function renderDashboard() {
 
   document.getElementById("priorityMaintList").innerHTML = `
     <div class="compact-item">
-      <div><strong>${esc(currentProfile?.displayName || "My Account")}</strong><div style="font-size:12px;color:#0369a1;font-weight:700;">${esc(scopeLabel)}</div></div>
+      <div><strong>${esc(currentProfile?.displayName || "My Account")}</strong><div style="font-size:16px;color:#0369a1;font-weight:700;">${esc(scopeLabel)}</div></div>
       <span class="pill-tag">${myUnified.length} Entries</span>
     </div>
     <div class="compact-item">
-      <div><strong>My Invested Capital</strong><div style="font-size:12px;color:#64748b;">BDT &amp; USD synced to your account</div></div>
-      <div style="text-align:right;"><strong>${fmtBdt(myBdt)}</strong><div style="font-size:12px;color:#0284c7;font-weight:700;">${fmtUsdPrecise(myUsd)}</div></div>
+      <div><strong>My Invested Capital</strong><div style="font-size:16px;color:#64748b;">BDT &amp; USD synced to your account</div></div>
+      <div style="text-align:right;"><strong>${fmtBdt(myBdt)}</strong><div style="font-size:16px;color:#0284c7;font-weight:700;">${fmtUsdPrecise(myUsd)}</div></div>
     </div>
     <div class="compact-item">
-      <div><strong>My Payments &amp; Profit Distributed</strong><div style="font-size:12px;color:#64748b;">Deposits: ${fmtUsdPrecise(mySumType("deposit"))}</div></div>
-      <div style="text-align:right;"><strong style="color:#059669;">Dist: ${fmtUsdPrecise(mySumType("distribution"))}</strong><div style="font-size:12px;color:#64748b;">Pay: ${fmtUsdPrecise(mySumType("payment"))}</div></div>
+      <div><strong>My Payments &amp; Profit Distributed</strong><div style="font-size:16px;color:#64748b;">Deposits: ${fmtUsdPrecise(mySumType("deposit"))}</div></div>
+      <div style="text-align:right;"><strong style="color:#059669;">Dist: ${fmtUsdPrecise(mySumType("distribution"))}</strong><div style="font-size:16px;color:#64748b;">Pay: ${fmtUsdPrecise(mySumType("payment"))}</div></div>
     </div>
   `;
 }
@@ -1459,7 +1459,7 @@ function renderInventory() {
           <span class="status-chip ${statusClass(a.status)}">${esc(a.status)}</span>
         </div>
         <strong>${esc(a.name)}</strong>
-        <div style="font-size:12.5px;color:#64748b;">${esc(a.category)} &bull; Mobile PK: ${esc(a.mobileNo || a.custodian || "—")}<br/>BDT: <strong>${fmtBdt(vals.bdt)}</strong> &bull; USD: <strong>${fmtUsdPrecise(vals.usd)}</strong>${pkSum && pkSum.count > 1 ? `<br/>Investor Total: ${fmtBdt(pkSum.bdt)} / ${fmtUsdPrecise(pkSum.usd)}` : ""}</div>
+        <div style="font-size:16.5px;color:#64748b;">${esc(a.category)} &bull; Mobile PK: ${esc(a.mobileNo || a.custodian || "—")}<br/>BDT: <strong>${fmtBdt(vals.bdt)}</strong> &bull; USD: <strong>${fmtUsdPrecise(vals.usd)}</strong>${pkSum && pkSum.count > 1 ? `<br/>Investor Total: ${fmtBdt(pkSum.bdt)} / ${fmtUsdPrecise(pkSum.usd)}` : ""}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
           <strong>${fmtBdt(vals.bdt)} / ${fmtUsdPrecise(vals.usd)}</strong>
           <div class="action-row">
@@ -1484,9 +1484,9 @@ function renderInventory() {
         <td>${esc(a.category)}</td>
         <td>${esc(a.mobileNo || a.custodian || "—")}</td>
         <td>${esc(a.email || "—")}</td>
-        <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong>${vals.needsBdtFix ? `<div style="font-size:10.5px;color:#b45309;">Auto from $ &bull; <a href="#" onclick="event.preventDefault();convertUsdRecordToBdt('${esc(a.id)}')">Set as &#2547;BDT</a></div>` : ""}</td>
+        <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong>${vals.needsBdtFix ? `<div style="font-size:14.5px;color:#b45309;">Auto from $ &bull; <a href="#" onclick="event.preventDefault();convertUsdRecordToBdt('${esc(a.id)}')">Set as &#2547;BDT</a></div>` : ""}</td>
         <td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong></td>
-        <td><strong style="color:#059669;">${fmtBdt(pkSum ? pkSum.bdt : vals.bdt)}</strong><div style="font-size:11px;color:#0284c7;">${fmtUsdPrecise(pkSum ? pkSum.usd : vals.usd)}</div></td>
+        <td><strong style="color:#059669;">${fmtBdt(pkSum ? pkSum.bdt : vals.bdt)}</strong><div style="font-size:15px;color:#0284c7;">${fmtUsdPrecise(pkSum ? pkSum.usd : vals.usd)}</div></td>
         <td><div class="action-row">
           <button class="mini-btn" onclick="openDetail('${esc(a.id)}')">Tag</button>
           <button class="mini-btn" onclick="openEdit('${esc(a.id)}')">Edit</button>
@@ -1704,12 +1704,12 @@ function renderValuation() {
         return `<tr>
           <td><strong>${esc(a.tag)}</strong></td>
           <td>${esc(a.name)}</td>
-          <td><strong style="color:#92400e;">${fmtBdt(y0.bdt)}</strong><div style="font-size:11px;color:#0284c7;">${fmtUsdPrecise(y0.usd)}</div></td>
+          <td><strong style="color:#92400e;">${fmtBdt(y0.bdt)}</strong><div style="font-size:15px;color:#0284c7;">${fmtUsdPrecise(y0.usd)}</div></td>
           <td><span class="pill-tag">+${annualRatePct}%</span></td>
-          <td>${fmtBdt(y1.bdt)}<div style="font-size:11px;color:#64748b;">${fmtUsdPrecise(y1.usd)}</div></td>
-          <td>${fmtBdt(y3.bdt)}<div style="font-size:11px;color:#64748b;">${fmtUsdPrecise(y3.usd)}</div></td>
-          <td><strong style="color:#059669;">${fmtBdt(y5.bdt)}</strong><div style="font-size:11px;color:#0284c7;font-weight:700;">${fmtUsdPrecise(y5.usd)}</div></td>
-          <td><strong style="color:#059669;">+${fmtBdt(gainBdt)}</strong><div style="font-size:11px;color:#059669;">+${fmtUsdPrecise(gainUsd)}</div></td>
+          <td>${fmtBdt(y1.bdt)}<div style="font-size:15px;color:#64748b;">${fmtUsdPrecise(y1.usd)}</div></td>
+          <td>${fmtBdt(y3.bdt)}<div style="font-size:15px;color:#64748b;">${fmtUsdPrecise(y3.usd)}</div></td>
+          <td><strong style="color:#059669;">${fmtBdt(y5.bdt)}</strong><div style="font-size:15px;color:#0284c7;font-weight:700;">${fmtUsdPrecise(y5.usd)}</div></td>
+          <td><strong style="color:#059669;">+${fmtBdt(gainBdt)}</strong><div style="font-size:15px;color:#059669;">+${fmtUsdPrecise(gainUsd)}</div></td>
         </tr>`;
       }).join("") || `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">No assets or investor entries yet.</td></tr>`}</tbody></table></div>`;
   } else {
@@ -1721,7 +1721,7 @@ function renderValuation() {
         const y5 = calcBookValue({ ...a, cost: vals.usd }, method, 5);
         return `<tr>
           <td><strong>${esc(a.tag)}</strong></td><td>${esc(a.name)}</td>
-          <td>${fmtMoney(vals.usd)}<div style="font-size:11px;color:#64748b;">${fmtBdt(vals.bdt)}</div></td>
+          <td>${fmtMoney(vals.usd)}<div style="font-size:15px;color:#64748b;">${fmtBdt(vals.bdt)}</div></td>
           <td>${esc(a.life || 5)} yrs</td>
           <td><strong style="color:#0284c7;">${fmtMoney(book)}</strong></td>
           <td><strong style="color:#0369a1;">${fmtMoney(y5)}</strong></td>
@@ -1767,7 +1767,7 @@ function renderAdminPanel() {
           <td><strong>${esc(r.mobileNo || "—")}</strong></td>
           <td>${esc(r.investorName || r.name || "—")}</td>
           <td><span class="pill-tag">${esc(String(r.reportType || "investment").toUpperCase())}</span></td>
-          <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong>${vals.needsBdtFix ? `<div style="font-size:10.5px;"><a href="#" onclick="event.preventDefault();convertUsdRecordToBdt('${esc(r.id)}')">&#2547; Fix as BDT</a></div>` : ""}</td>
+          <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong>${vals.needsBdtFix ? `<div style="font-size:14.5px;"><a href="#" onclick="event.preventDefault();convertUsdRecordToBdt('${esc(r.id)}')">&#2547; Fix as BDT</a></div>` : ""}</td>
           <td><strong style="color:#059669;">${fmtUsdPrecise(vals.usd)}</strong></td>
           <td><div class="action-row">
             <button class="mini-btn" type="button" onclick="${editCall}">Edit</button>
@@ -1790,7 +1790,7 @@ function renderAdminPanel() {
       return `<tr>
         <td><strong>${esc(u.displayName)}</strong></td>
         <td>${esc(u.email)}</td>
-        <td><strong>${esc(effMob || "Unlinked")}</strong>${mobNote ? `<div style="font-size:10.5px;color:#0284c7;">${mobNote}</div>` : ""}</td>
+        <td><strong>${esc(effMob || "Unlinked")}</strong>${mobNote ? `<div style="font-size:14.5px;color:#0284c7;">${mobNote}</div>` : ""}</td>
         <td><strong style="color:#92400e;">${fmtBdt(dispBdt)}</strong></td>
         <td><span class="pill-tag">${esc(workLabel)}</span></td>
         <td><span class="pill-tag">${esc(u.role).toUpperCase()}</span></td>
@@ -1799,7 +1799,7 @@ function renderAdminPanel() {
         <td><div class="action-row">
           <button class="mini-btn" onclick="openUserProfileModal('${esc(u.uid)}')">Profile</button>
           <button class="mini-btn" onclick="linkUserMobile('${esc(u.uid)}')">Link Mobile</button>
-          ${isSelf ? "<span style='color:#64748b;font-size:12px;'>You (Admin)</span>" : `
+          ${isSelf ? "<span style='color:#64748b;font-size:16px;'>You (Admin)</span>" : `
             <button class="mini-btn" onclick="toggleUserStatus('${esc(u.uid)}','${u.status === "active" ? "disabled" : "active"}')">${u.status === "active" ? "Disable" : "Activate"}</button>
             <button class="mini-btn" style="color:#b91c1c;" onclick="deleteUserAccount('${esc(u.uid)}','${esc(u.email)}')">Delete</button>
           `}
@@ -2610,9 +2610,9 @@ function renderReports() {
       pkSummaryEl.innerHTML = `
         <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
           <div>
-            <div style="font-size:11.5px;font-weight:800;color:#0369a1;letter-spacing:0.05em;">PRIMARY KEY PROFILE &bull; MOBILE NO</div>
-            <div style="font-size:1.05rem;font-weight:800;color:#0f172a;margin-top:2px;">${esc(activePk)} &mdash; ${esc(profile?.investorName || profile?.name || "Investor")}</div>
-            <div style="font-size:13px;color:#475569;margin-top:2px;">
+            <div style="font-size:15.5px;font-weight:800;color:#0369a1;letter-spacing:0.05em;">PRIMARY KEY PROFILE &bull; MOBILE NO</div>
+            <div style="font-size:1.3rem;font-weight:800;color:#0f172a;margin-top:2px;">${esc(activePk)} &mdash; ${esc(profile?.investorName || profile?.name || "Investor")}</div>
+            <div style="font-size:17px;color:#475569;margin-top:2px;">
               Sector: <strong>${esc(profile?.sector || profile?.category || "—")}</strong> &bull;
               Email: <strong>${esc(profile?.email || "Not provided")}</strong>
             </div>
@@ -3025,7 +3025,7 @@ function renderInvestorEntries() {
       <td><strong>${esc(r.mobileNo)}</strong></td>
       <td>${esc(r.investorName)}</td>
       <td>${esc(r.sector || "—")}</td>
-      <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong>${vals.needsBdtFix ? `<div style="font-size:10.5px;"><a href="#" onclick="event.preventDefault();convertUsdRecordToBdt('${esc(r.id)}')">&#2547; Set as BDT</a></div>` : ""}</td>
+      <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong>${vals.needsBdtFix ? `<div style="font-size:14.5px;"><a href="#" onclick="event.preventDefault();convertUsdRecordToBdt('${esc(r.id)}')">&#2547; Set as BDT</a></div>` : ""}</td>
       <td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong></td>
       <td>${esc(r.email || "—")}</td>
       <td>${esc(r.date || "")}</td>
@@ -3574,13 +3574,13 @@ function openUserProfileModal(targetUid = null) {
   if (liveBox) {
     liveBox.innerHTML = `
       <div>
-        <div style="font-size:11px;font-weight:800;letter-spacing:0.04em;color:#0284c7;">ACCOUNT &amp; VERIFIED INVESTMENT</div>
+        <div style="font-size:15px;font-weight:800;letter-spacing:0.04em;color:#0284c7;">ACCOUNT &amp; VERIFIED INVESTMENT</div>
         <div><strong>${esc(target.email || "—")}</strong> &bull; <span class="pill-tag">${esc((target.role || "staff").toUpperCase())}</span></div>
       </div>
       <div style="text-align:right;">
-        <div style="font-size:11px;color:#64748b;font-weight:700;">Linked Investment Report Total</div>
-        <strong style="color:#92400e;font-size:14px;">${fmtBdt(liveInv.bdt)}</strong>
-        <span style="font-size:12px;color:#0284c7;font-weight:700;"> (${fmtUsdPrecise(liveInv.usd)})</span>
+        <div style="font-size:15px;color:#64748b;font-weight:700;">Linked Investment Report Total</div>
+        <strong style="color:#92400e;font-size:18px;">${fmtBdt(liveInv.bdt)}</strong>
+        <span style="font-size:16px;color:#0284c7;font-weight:700;"> (${fmtUsdPrecise(liveInv.usd)})</span>
       </div>
     `;
   }
@@ -3762,7 +3762,7 @@ function renderPersonalTrendChart(container, ownEntries, ownAssets) {
         `;
       }).join("")}
     </svg>
-    <div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;font-size:11.5px;font-weight:700;margin-top:6px;">
+    <div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;font-size:15.5px;font-weight:700;margin-top:6px;">
       <span style="color:#0284c7;">&#9679; My Investment</span>
       <span style="color:#059669;">&#9679; My Profit / Loss</span>
       <span style="color:#f59e0b;">&#9679; My Payments / Dist / Deposit</span>
@@ -3886,7 +3886,7 @@ function renderUserDashboard() {
             <td><strong>${esc(r.mobileNo || "—")}</strong></td>
             <td>${esc(r.investorName || r.sector || r.notes || "Entry")}</td>
             <td><strong style="color:#92400e;">${fmtBdt(vals.bdt)}</strong></td>
-            <td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong><div style="font-size:10.5px;color:#64748b;">@ &#2547;${vals.rate}</div></td>
+            <td><strong style="color:#0284c7;">${fmtUsdPrecise(vals.usd)}</strong><div style="font-size:14.5px;color:#64748b;">@ &#2547;${vals.rate}</div></td>
             <td>${esc(r.status || r.notes || "Recorded")}</td>
           </tr>`;
         }).join("")}</tbody></table></div>`;
